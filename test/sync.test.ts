@@ -104,6 +104,18 @@ describe('sync', () => {
     expect(amounts(tablet)).toEqual({ '2026-01-02': 20 });
   });
 
+  it('agrees on one value when two edits have the same time', async () => {
+    phone.saveTask(task);
+    await sync(phone, server);
+    await sync(tablet, server);
+    phone.setAmount('t1', '2026-01-02', 5);
+    tablet.setAmount('t1', '2026-01-02', 20);
+    await sync(tablet, server);
+    await sync(phone, server);
+    await sync(tablet, server);
+    expect(amounts(phone)).toEqual(amounts(tablet));
+  });
+
   it('removes deleted tasks everywhere', async () => {
     phone.saveTask(task);
     await sync(phone, server);

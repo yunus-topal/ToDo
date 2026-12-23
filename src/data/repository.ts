@@ -121,15 +121,18 @@ export class Repository {
     });
   }
 
-  /** Takes rows from the server unless this device has a newer edit. */
+  /**
+   * Takes rows from the server unless this device has a newer edit. The server wins a tie, so that
+   * devices can't end up disagreeing.
+   */
   applyRemote(tasks: TaskRecord[], logs: LogRecord[]): void {
     this.transaction(() => {
       for (const t of tasks) {
-        if (t.updatedAt > this.updatedAt('tasks', 'id = ?', [t.id])) this.writeTask(t, false);
+        if (t.updatedAt >= this.updatedAt('tasks', 'id = ?', [t.id])) this.writeTask(t, false);
       }
       for (const l of logs) {
         const known = this.updatedAt('logs', 'task_id = ? AND day = ?', [l.taskId, l.day]);
-        if (l.updatedAt > known) this.writeLog(l, false);
+        if (l.updatedAt >= known) this.writeLog(l, false);
       }
     });
   }
