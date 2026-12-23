@@ -1,0 +1,63 @@
+import { router } from 'expo-router';
+import { Pressable, ScrollView, Text } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { describe } from '../domain/recurrence';
+import { currentVersion, type Task } from '../domain/tasks';
+import { useAppState } from '../state/store';
+import { useTheme } from '../ui/theme';
+
+export default function TasksScreen() {
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const { tasks } = useAppState();
+  const active = tasks.filter((t) => t.archivedOn === null);
+  const archived = tasks.filter((t) => t.archivedOn !== null);
+
+  return (
+    <ScrollView contentContainerStyle={{ padding: 20, gap: 12, paddingBottom: 20 + insets.bottom }}>
+      {tasks.length === 0 ? (
+        <Text style={{ color: theme.muted, fontSize: 16 }}>You have no tasks yet.</Text>
+      ) : null}
+      {active.map((task) => (
+        <TaskRow key={task.id} task={task} />
+      ))}
+      {archived.length > 0 ? (
+        <Text style={{ color: theme.text, fontSize: 17, fontWeight: '700', marginTop: 12 }}>
+          Archived
+        </Text>
+      ) : null}
+      {archived.map((task) => (
+        <TaskRow key={task.id} task={task} />
+      ))}
+    </ScrollView>
+  );
+}
+
+function TaskRow({ task }: { task: Task }) {
+  const theme = useTheme();
+  const { recurrence, target } = currentVersion(task);
+  const details = [
+    describe(recurrence),
+    target === null ? null : `${target} ${task.unit}`.trim(),
+    task.reminderTime === null ? null : `reminder at ${task.reminderTime}`,
+  ].filter((d) => d !== null);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => router.push({ pathname: '/task/[id]', params: { id: task.id } })}
+      style={({ pressed }) => ({
+        padding: 16,
+        gap: 2,
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: theme.border,
+        backgroundColor: theme.card,
+        opacity: pressed ? 0.7 : 1,
+      })}
+    >
+      <Text style={{ color: theme.text, fontSize: 17, fontWeight: '600' }}>{task.title}</Text>
+      <Text style={{ color: theme.muted, fontSize: 14 }}>{details.join(' · ')}</Text>
+    </Pressable>
+  );
+}

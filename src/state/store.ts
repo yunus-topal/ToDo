@@ -1,0 +1,201 @@
+import { randomUUID } from 'expo-crypto';
+import { useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
+
+import { repository } from '../data/database';
+import { atTime, toDay, type Day } from '../domain/dates';
+import {
+  editVersions,
+  newVersions,
+  upcomingReminders,
+  type AmountLookup,
+  type Task,
+  type TaskDraft,
+} from '../domain/tasks';
+import { syncReminders } from '../reminders/notifications';
+import { supabase, supabaseBackend } from '../sync/supabase';
+import { sync } from '../sync/sync';
+
+export type SyncStatus = 'idle' | 'syncing' | 'failed';
+
+type State = {
+  today: Day;
+  tasks: Task[];
+  amountOf: AmountLookup;
+  /** Email of the signed-in account, or null. */
+  account: string | null;
+  syncStatus: SyncStatus;
+};
+
+function readData(): Pick<State, 'today' | 'tasks' | 'amountOf'> {
+  const amounts = new Map(repository.logs().map((l) => [`${l.taskId}|${l.day}`, l.amount]));
+  return {
+    today: toDay(new Date()),
+    tasks: repository.tasks(),
+    amountOf: (taskId, day) => amounts.get(`${taskId}|${day}`) ?? 0,
+  };
+}
+
+let state: State = { ...readData(), account: null, syncStatus: 'idle' };
+const listeners = new Set<() => void>();
+
+function update(patch: Partial<State>) {
+  state = { ...state, ...patch };
+  listeners.forEach((notify) => notify());
+}
+
+export function useAppState(): State {
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => state,
+    () => state,
+  );
+}
+
+function refresh() {
+  update(readData());
+  const now = Date.now();
+  const reminders = upcomingReminders(
+    state.tasks,
+    state.amountOf,
+    (day, time) => atTime(day, time).getTime() > now,
+    state.today,
+  );
+  void syncReminders(reminders);
+}
+
+// ---- Editing ----
+
+function changed() {
+  refresh();
+  scheduleSync();
+}
+
+export function createTask(draft: TaskDraft) {
+  repository.saveTask({
+    id: randomUUID(),
+    title: draft.title,
+    unit: draft.unit,
+    versions: newVersions(draft),
+    reminderTime: draft.reminderTime,
+    archivedOn: null,
+  });
+  changed();
+}
+
+export function editTask(task: Task, draft: TaskDraft) {
+  repository.saveTask({
+    ...task,
+    title: draft.title,
+    unit: draft.unit,
+    versions: editVersions(task, draft, state.today),
+    reminderTime: draft.reminderTime,
+  });
+  changed();
+}
+
+export function setArchived(task: Task, archived: boolean) {
+  repository.saveTask({ ...task, archivedOn: archived ? state.today : null });
+  changed();
+}
+
+export function deleteTask(task: Task) {
+  repository.saveTask(task, true);
+  changed();
+}
+
+export function setAmount(task: Task, day: Day, amount: number) {
+  repository.setAmount(task.id, day, amount);
+  changed();
+}
+
+// ---- Account and sync ----
+
+let syncTimer: ReturnType<typeof setTimeout> | undefined;
+let running: Promise<boolean> | null = null;
+
+function scheduleSync() {
+  if (!state.account) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => void syncNow(), 1500);
+}
+
+/** Returns whether everything on this phone is now stored on the server. */
+export async function syncNow(): Promise<boolean> {
+  // Wait for a sync in progress, then run again: it may have missed the latest edit.
+  while (running) await running;
+  running = runSync();
+  try {
+    return await running;
+  } finally {
+    running = null;
+  }
+}
+
+async function runSync(): Promise<boolean> {
+  if (!supabase || !state.account) return false;
+  update({ syncStatus: 'syncing' });
+  try {
+    await sync(repository, supabaseBackend(supabase));
+    refresh();
+    update({ syncStatus: 'idle' });
+    return true;
+  } catch (error) {
+    console.warn('Sync failed', error);
+    update({ syncStatus: 'failed' });
+    return false;
+  }
+}
+
+/** Resolves to a message for the user, or null when signed in. */
+export async function signIn(email: string, password: string): Promise<string | null> {
+  if (!supabase) return 'This build has no sync settings.';
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  return error?.message ?? null;
+}
+
+export async function signUp(email: string, password: string): Promise<string | null> {
+  if (!supabase) return 'This build has no sync settings.';
+  const { data, error } = await supabase.auth.signUp({ email, password });
+  if (error) return error.message;
+  return data.session ? null : 'Check your email to confirm the account, then sign in.';
+}
+
+/**
+ * Signs out and clears this phone, so the next account doesn't inherit these tasks.
+ * Returns false, and changes nothing, when unsynced edits would be lost.
+ */
+export async function signOut(): Promise<boolean> {
+  if (!supabase || !(await syncNow())) return false;
+  const { error } = await supabase.auth.signOut({ scope: 'local' });
+  if (error) return false;
+  repository.clear();
+  refresh();
+  return true;
+}
+
+let started = false;
+
+/** Call once, when the app opens. */
+export function start() {
+  if (started) return;
+  started = true;
+  refresh();
+  AppState.addEventListener('change', (next) => {
+    if (next === 'active') {
+      supabase?.auth.startAutoRefresh();
+      changed();
+    } else {
+      supabase?.auth.stopAutoRefresh();
+    }
+  });
+  supabase?.auth.onAuthStateChange((_event, session) => {
+    const account = session?.user.email ?? null;
+    if (account === state.account) return;
+    update({ account, syncStatus: 'idle' });
+    scheduleSync();
+  });
+}
