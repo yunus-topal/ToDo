@@ -1,5 +1,6 @@
-import { addDays, type Day } from './dates';
-import { matches, type Recurrence } from './recurrence';
+import { addDays, daysBetween, type Day } from './dates';
+import { formatAmount } from './numbers';
+import { matches, periodAt, type Period, type Recurrence } from './recurrence';
 
 /**
  * The rule and target that apply from a given day. Editing a task adds a version instead of
@@ -34,7 +35,19 @@ export type TaskDraft = {
   start: Day;
 };
 
-export type DueTask = { task: Task; day: Day; amount: number; overdue: boolean };
+export type DueTask = {
+  task: Task;
+  /** The day that new amounts are logged on. */
+  day: Day;
+  /** Set for a task that runs over a period. */
+  period: Period | null;
+  target: number | null;
+  /** What was logged on `day`, or in the whole period. */
+  amount: number;
+  /** 1 is 100%. */
+  ratio: number;
+  overdue: boolean;
+};
 
 /** Amount logged for a task on a day. */
 export type AmountLookup = (taskId: string, day: Day) => number;
@@ -47,10 +60,17 @@ export function currentVersion(task: Task): TaskVersion {
   return task.versions[task.versions.length - 1];
 }
 
-export function isDue(task: Task, day: Day): boolean {
-  if (task.archivedOn !== null && day >= task.archivedOn) return false;
+/** The version to work on that day, or undefined when there is nothing to do. */
+function dueVersion(task: Task, day: Day): TaskVersion | undefined {
+  if (task.archivedOn !== null && day >= task.archivedOn) return undefined;
   const version = versionOn(task, day);
-  return version !== undefined && matches(version.recurrence, day);
+  if (!version) return undefined;
+  const { recurrence } = version;
+  return recurrence.type === 'period' || matches(recurrence, day) ? version : undefined;
+}
+
+export function isDue(task: Task, day: Day): boolean {
+  return dueVersion(task, day) !== undefined;
 }
 
 /** 1 is 100%. Can be above 1. A day with nothing logged is 0. */
@@ -58,16 +78,34 @@ export function completion(target: number | null, amount: number): number {
   return target === null ? (amount > 0 ? 1 : 0) : amount / target;
 }
 
-export function completionOn(task: Task, day: Day, amount: number): number {
-  return completion(versionOn(task, day)?.target ?? null, amount);
+/** Amounts are always logged on the day they happened. A period's result is their sum. */
+function totalIn(period: Period, taskId: string, amountOf: AmountLookup): number {
+  let total = 0;
+  for (let day = period.start; day <= period.end; day = addDays(day, 1)) {
+    total += amountOf(taskId, day);
+  }
+  return total;
+}
+
+function itemOn(
+  task: Task,
+  day: Day,
+  { recurrence, target }: TaskVersion,
+  amountOf: AmountLookup,
+): DueTask {
+  const period = recurrence.type === 'period' ? periodAt(recurrence, day) : null;
+  const amount = period ? totalIn(period, task.id, amountOf) : amountOf(task.id, day);
+  return { task, day, period, target, amount, ratio: completion(target, amount), overdue: false };
 }
 
 export function percent(ratio: number): string {
   return `${Math.round(ratio * 100)}%`;
 }
 
-export function newVersions(draft: TaskDraft): TaskVersion[] {
-  return [{ from: draft.start, recurrence: draft.recurrence, target: draft.target }];
+export function newVersions({ start, recurrence, target }: TaskDraft): TaskVersion[] {
+  // A period task covers the whole of its first period, so earlier days in it can be filled in.
+  const from = recurrence.type === 'period' ? periodAt(recurrence, start).start : start;
+  return [{ from, recurrence, target }];
 }
 
 export function editVersions(task: Task, draft: TaskDraft, today: Day): TaskVersion[] {
@@ -83,37 +121,66 @@ export function editVersions(task: Task, draft: TaskDraft, today: Day): TaskVers
   if (task.versions.every((v) => v.recurrence.type === 'once') || task.versions[0].from > today) {
     return newVersions(draft);
   }
-  return [...task.versions.filter((v) => v.from < today), { from: today, recurrence, target }];
+  // A period has one target, so changing it applies to the whole of the current period.
+  const from =
+    recurrence.type === 'period' && current.recurrence.type === 'period'
+      ? periodAt(recurrence, today).start
+      : today;
+  return [...task.versions.filter((v) => v.from < from), { from, recurrence, target }];
 }
 
 /** Tasks to show for a day. Today also carries one-off tasks that were never finished. */
 export function tasksFor(tasks: Task[], day: Day, today: Day, amountOf: AmountLookup): DueTask[] {
   const due: DueTask[] = [];
   for (const task of tasks) {
-    if (isDue(task, day)) {
-      due.push({ task, day, amount: amountOf(task.id, day), overdue: false });
+    const version = dueVersion(task, day);
+    if (version) {
+      due.push(itemOn(task, day, version, amountOf));
       continue;
     }
     if (day !== today || task.archivedOn !== null) continue;
-    const { recurrence } = currentVersion(task);
-    if (recurrence.type !== 'once' || recurrence.date >= today) continue;
-    const amount = amountOf(task.id, recurrence.date);
-    if (completionOn(task, recurrence.date, amount) < 1) {
-      due.push({ task, day: recurrence.date, amount, overdue: true });
-    }
+    const current = currentVersion(task);
+    if (current.recurrence.type !== 'once' || current.recurrence.date >= today) continue;
+    const item = itemOn(task, current.recurrence.date, current, amountOf);
+    if (item.ratio < 1) due.push({ ...item, overdue: true });
   }
   return due;
 }
 
+/** Leaves out period tasks: their result isn't known until the period ends. */
 export function averageCompletion(items: DueTask[]): number | null {
-  if (items.length === 0) return null;
-  const sum = items.reduce((acc, i) => acc + completionOn(i.task, i.day, i.amount), 0);
-  return sum / items.length;
+  const daily = items.filter((i) => i.period === null);
+  if (daily.length === 0) return null;
+  return daily.reduce((sum, i) => sum + i.ratio, 0) / daily.length;
 }
 
-export type Reminder = { task: Task; day: Day; time: string };
+export type PeriodResult = Period & { target: number | null; amount: number; ratio: number };
 
-/** The next reminders to schedule, soonest first. Finished days are left out. */
+/** Results of the periods before the current one, newest first. */
+export function pastPeriods(
+  task: Task,
+  today: Day,
+  amountOf: AmountLookup,
+  limit = 12,
+): PeriodResult[] {
+  const results: PeriodResult[] = [];
+  let day = today;
+  while (results.length <= limit) {
+    const version = versionOn(task, day);
+    if (version?.recurrence.type !== 'period') break;
+    const { period, target, amount, ratio } = itemOn(task, day, version, amountOf);
+    results.push({ ...period!, target, amount, ratio });
+    day = addDays(period!.start, -1);
+  }
+  return results.filter((r) => r.end < today).slice(0, limit);
+}
+
+export type Reminder = { task: Task; day: Day; time: string; body: string };
+
+/**
+ * The next reminders to schedule, soonest first. Leaves out finished days and periods. A period
+ * task also stays quiet on a day that already has something logged.
+ */
 export function upcomingReminders(
   tasks: Task[],
   amountOf: AmountLookup,
@@ -129,11 +196,26 @@ export function upcomingReminders(
     const day = addDays(today, i);
     for (const task of withTime) {
       const time = task.reminderTime!;
-      if (!isDue(task, day) || !isFuture(day, time)) continue;
-      if (completionOn(task, day, amountOf(task.id, day)) >= 1) continue;
-      reminders.push({ task, day, time });
+      const version = dueVersion(task, day);
+      if (!version || !isFuture(day, time)) continue;
+      const item = itemOn(task, day, version, amountOf);
+      if (item.ratio >= 1 || (item.period && amountOf(task.id, day) > 0)) continue;
+      reminders.push({ task, day, time, body: reminderText(item) });
       if (reminders.length === limit) return reminders;
     }
   }
   return reminders;
+}
+
+function reminderText({ task, day, period, target, amount }: DueTask): string {
+  if (target === null) return 'Due today';
+  if (!period) return `Today's target: ${formatAmount(target)} ${task.unit}`.trim();
+  const left = daysBetween(day, period.end);
+  const time = left === 0 ? 'last day' : left === 1 ? '1 day left' : `${left} days left`;
+  return `${progressText(task, amount, target)}, ${time}`;
+}
+
+/** Such as "2 of 5 visits". */
+export function progressText(task: Task, amount: number, target: number): string {
+  return `${formatAmount(amount)} of ${formatAmount(target)} ${task.unit}`.trim();
 }

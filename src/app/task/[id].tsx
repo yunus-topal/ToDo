@@ -1,23 +1,49 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, ScrollView, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { dayOfMonth, formatDay, weekday, type Day } from '../../domain/dates';
-import { WEEK_ORDER, WEEKDAY_NAMES, type Recurrence } from '../../domain/recurrence';
-import { currentVersion, type Task, type TaskDraft } from '../../domain/tasks';
+import { dayOfMonth, formatDay, formatRange, weekday, type Day } from '../../domain/dates';
+import {
+  WEEK_ORDER,
+  WEEKDAY_NAMES,
+  type DayRule,
+  type PeriodUnit,
+  type Recurrence,
+} from '../../domain/recurrence';
+import {
+  currentVersion,
+  pastPeriods,
+  percent,
+  progressText,
+  type Task,
+  type TaskDraft,
+} from '../../domain/tasks';
 import { requestReminderPermission } from '../../reminders/notifications';
 import { createTask, deleteTask, editTask, setArchived, useAppState } from '../../state/store';
 import { Button, Chip, Field, Input, Row } from '../../ui/controls';
-import { formatAmount, parseAmount } from '../../ui/numbers';
+import { formatAmount, parseAmount } from '../../domain/numbers';
+import { useTheme } from '../../ui/theme';
 import { pickDay, pickTime } from '../../ui/pickers';
 
-const RULES: { type: Recurrence['type']; label: string }[] = [
+const DAY_RULES: { type: DayRule['type']; label: string }[] = [
   { type: 'interval', label: 'Every X days' },
   { type: 'weekly', label: 'Weekdays' },
   { type: 'monthly', label: 'Monthly' },
   { type: 'once', label: 'Once' },
 ];
+
+const PERIOD_UNITS: { unit: PeriodUnit; label: string }[] = [
+  { unit: 'week', label: 'Weeks' },
+  { unit: 'month', label: 'Months' },
+  { unit: 'day', label: 'Days' },
+];
+
+const PERIOD_HINTS: Record<PeriodUnit, string> = {
+  week: 'Starts again every Monday.',
+  month: 'Starts again on the 1st of every month.',
+  day: 'Starts again every day.',
+};
 
 export default function TaskScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -25,6 +51,11 @@ export default function TaskScreen() {
   const task = tasks.find((t) => t.id === id);
   if (!task && id !== 'new') return null;
   return <TaskForm key={id} task={task} today={today} />;
+}
+
+function parseCount(text: string, max: number): number | null {
+  const n = /^\d+$/.test(text.trim()) ? Number(text) : 0;
+  return n >= 1 && n <= max ? n : null;
 }
 
 function toggle(list: number[], value: number): number[] {
@@ -40,24 +71,45 @@ function TaskForm({ task, today }: { task: Task | undefined; today: Day }) {
   const [measured, setMeasured] = useState(version ? version.target !== null : false);
   const [target, setTarget] = useState(version?.target ? formatAmount(version.target) : '');
   const [unit, setUnit] = useState(task?.unit ?? '');
-  const [type, setType] = useState<Recurrence['type']>(rule?.type ?? 'interval');
+  const [isPeriod, setIsPeriod] = useState(rule?.type === 'period');
+  const [periodUnit, setPeriodUnit] = useState(rule?.type === 'period' ? rule.unit : 'week');
+  const [periodLength, setPeriodLength] = useState(
+    rule?.type === 'period' ? String(rule.every) : '1',
+  );
+  const [type, setType] = useState<DayRule['type']>(
+    rule && rule.type !== 'period' ? rule.type : 'interval',
+  );
   const [every, setEvery] = useState(rule?.type === 'interval' ? String(rule.every) : '1');
   const [weekdays, setWeekdays] = useState(rule?.type === 'weekly' ? rule.days : [weekday(today)]);
   const [monthDays, setMonthDays] = useState(
     rule?.type === 'monthly' ? rule.days : [dayOfMonth(today)],
   );
   const [start, setStart] = useState(
-    rule?.type === 'once' ? rule.date : rule?.type === 'interval' ? rule.anchor : today,
+    rule?.type === 'once'
+      ? rule.date
+      : rule?.type === 'interval' || rule?.type === 'period'
+        ? rule.anchor
+        : today,
   );
   const [reminderTime, setReminderTime] = useState(task?.reminderTime ?? null);
 
+  // Single weeks and months follow the calendar. Longer blocks and days need a first day.
+  const needsAnchor = isPeriod && (periodUnit === 'day' || periodLength.trim() !== '1');
+  const isMeasured = isPeriod || measured;
+
   function buildRule(): Recurrence | null {
+    if (isPeriod) {
+      const length = parseCount(periodLength, periodUnit === 'day' ? 365 : 52);
+      return length === null
+        ? null
+        : { type: 'period', unit: periodUnit, every: length, anchor: start };
+    }
     switch (type) {
       case 'once':
         return { type, date: start };
       case 'interval': {
-        const n = /^\d+$/.test(every.trim()) ? Number(every) : 0;
-        return n >= 1 && n <= 3650 ? { type, every: n, anchor: start } : null;
+        const n = parseCount(every, 3650);
+        return n === null ? null : { type, every: n, anchor: start };
       }
       case 'weekly':
         return weekdays.length > 0 ? { type, days: [...weekdays].sort((a, b) => a - b) } : null;
@@ -68,21 +120,21 @@ function TaskForm({ task, today }: { task: Task | undefined; today: Day }) {
 
   function buildDraft(): TaskDraft | null {
     const recurrence = buildRule();
-    const amount = measured ? parseAmount(target) : null;
-    if (!recurrence || title.trim() === '' || (measured && !amount)) return null;
+    const amount = isMeasured ? parseAmount(target) : null;
+    if (!recurrence || title.trim() === '' || (isMeasured && !amount)) return null;
     return {
       title: title.trim(),
-      unit: measured ? unit.trim() : '',
+      unit: isMeasured ? unit.trim() : '',
       recurrence,
       target: amount,
       reminderTime,
-      start,
+      start: isPeriod && !needsAnchor ? today : start,
     };
   }
 
   const draft = buildDraft();
   // A weekly or monthly rule only needs a start date when the task is new.
-  const showStart = !task || type === 'once' || type === 'interval';
+  const showStart = isPeriod ? needsAnchor : !task || type === 'once' || type === 'interval';
 
   function save() {
     if (!draft) return;
@@ -140,19 +192,35 @@ function TaskForm({ task, today }: { task: Task | undefined; today: Day }) {
         </Field>
 
         <Field
-          label="How do you track it?"
-          hint={measured ? 'Reaching the target is 100%. You can log more than that.' : undefined}
+          label="When?"
+          hint={
+            isPeriod
+              ? 'Any day counts. The task stays in your list and starts again each period.'
+              : undefined
+          }
         >
           <Row>
-            <Chip label="Done or not" selected={!measured} onPress={() => setMeasured(false)} />
-            <Chip label="An amount" selected={measured} onPress={() => setMeasured(true)} />
+            <Chip label="On certain days" selected={!isPeriod} onPress={() => setIsPeriod(false)} />
+            <Chip label="Over a period" selected={isPeriod} onPress={() => setIsPeriod(true)} />
           </Row>
-          {measured ? (
+        </Field>
+
+        <Field
+          label={isPeriod ? 'Target for each period' : 'How do you track it?'}
+          hint={isMeasured ? 'Reaching the target is 100%. You can log more than that.' : undefined}
+        >
+          {!isPeriod ? (
+            <Row>
+              <Chip label="Done or not" selected={!measured} onPress={() => setMeasured(false)} />
+              <Chip label="An amount" selected={measured} onPress={() => setMeasured(true)} />
+            </Row>
+          ) : null}
+          {isMeasured ? (
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <Input
                 accessibilityLabel="Target"
                 keyboardType="decimal-pad"
-                placeholder="15"
+                placeholder={isPeriod ? '5' : '15'}
                 value={target}
                 onChangeText={setTarget}
                 style={{ flex: 1 }}
@@ -161,7 +229,7 @@ function TaskForm({ task, today }: { task: Task | undefined; today: Day }) {
                 accessibilityLabel="Unit"
                 autoCapitalize="none"
                 maxLength={40}
-                placeholder="minutes"
+                placeholder={isPeriod ? 'visits' : 'minutes'}
                 value={unit}
                 onChangeText={setUnit}
                 style={{ flex: 2 }}
@@ -170,69 +238,113 @@ function TaskForm({ task, today }: { task: Task | undefined; today: Day }) {
           ) : null}
         </Field>
 
-        <Field
-          label="Repeat"
-          hint={
-            type === 'monthly' && monthDays.some((d) => d > 28)
-              ? 'In shorter months this falls on the last day.'
-              : type === 'interval'
-                ? 'Number of days between repeats. 1 means every day.'
-                : undefined
-          }
-        >
-          <Row>
-            {RULES.map((r) => (
-              <Chip
-                key={r.type}
-                label={r.label}
-                selected={type === r.type}
-                onPress={() => setType(r.type)}
+        {isPeriod ? (
+          <Field
+            label="Length of a period"
+            hint={periodLength.trim() === '1' ? PERIOD_HINTS[periodUnit] : undefined}
+          >
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Input
+                accessibilityLabel="Length"
+                keyboardType="number-pad"
+                value={periodLength}
+                onChangeText={setPeriodLength}
+                style={{ width: 72 }}
               />
-            ))}
-          </Row>
-          {type === 'interval' ? (
-            <Input
-              accessibilityLabel="Number of days"
-              keyboardType="number-pad"
-              value={every}
-              onChangeText={setEvery}
-            />
-          ) : null}
-          {type === 'weekly' ? (
+              <Row>
+                {PERIOD_UNITS.map((p) => (
+                  <Chip
+                    key={p.unit}
+                    label={p.label}
+                    selected={periodUnit === p.unit}
+                    onPress={() => setPeriodUnit(p.unit)}
+                  />
+                ))}
+              </Row>
+            </View>
+          </Field>
+        ) : (
+          <Field
+            label="Repeat"
+            hint={
+              type === 'monthly' && monthDays.some((d) => d > 28)
+                ? 'In shorter months this falls on the last day.'
+                : type === 'interval'
+                  ? 'Number of days between repeats. 1 means every day.'
+                  : undefined
+            }
+          >
             <Row>
-              {WEEK_ORDER.map((d) => (
+              {DAY_RULES.map((r) => (
                 <Chip
-                  key={d}
-                  label={WEEKDAY_NAMES[d]}
-                  selected={weekdays.includes(d)}
-                  onPress={() => setWeekdays(toggle(weekdays, d))}
+                  key={r.type}
+                  label={r.label}
+                  selected={type === r.type}
+                  onPress={() => setType(r.type)}
                 />
               ))}
             </Row>
-          ) : null}
-          {type === 'monthly' ? (
-            <Row>
-              {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
-                <Chip
-                  key={d}
-                  label={String(d)}
-                  selected={monthDays.includes(d)}
-                  onPress={() => setMonthDays(toggle(monthDays, d))}
-                />
-              ))}
-            </Row>
-          ) : null}
-        </Field>
+            {type === 'interval' ? (
+              <Input
+                accessibilityLabel="Number of days"
+                keyboardType="number-pad"
+                value={every}
+                onChangeText={setEvery}
+              />
+            ) : null}
+            {type === 'weekly' ? (
+              <Row>
+                {WEEK_ORDER.map((d) => (
+                  <Chip
+                    key={d}
+                    label={WEEKDAY_NAMES[d]}
+                    selected={weekdays.includes(d)}
+                    onPress={() => setWeekdays(toggle(weekdays, d))}
+                  />
+                ))}
+              </Row>
+            ) : null}
+            {type === 'monthly' ? (
+              <Row>
+                {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
+                  <Chip
+                    key={d}
+                    label={String(d)}
+                    selected={monthDays.includes(d)}
+                    onPress={() => setMonthDays(toggle(monthDays, d))}
+                  />
+                ))}
+              </Row>
+            ) : null}
+          </Field>
+        )}
 
         {showStart ? (
-          <Field label={type === 'once' ? 'Date' : task ? 'Counting from' : 'Starts'}>
+          <Field
+            label={
+              isPeriod
+                ? 'First period starts'
+                : type === 'once'
+                  ? 'Date'
+                  : task
+                    ? 'Counting from'
+                    : 'Starts'
+            }
+          >
             <Row>
               <Chip label={formatDay(start)} onPress={() => pickDay(start, setStart)} />
             </Row>
           </Field>
         ) : null}
 
-        <Field label="Reminder">
+        <Field
+          label="Reminder"
+          hint={
+            isPeriod
+              ? 'Comes daily until you reach the target, except on days you already logged.'
+              : undefined
+          }
+        >
           <Row>
             <Chip
               label={reminderTime ?? 'Set a time'}
@@ -246,6 +358,7 @@ function TaskForm({ task, today }: { task: Task | undefined; today: Day }) {
         </Field>
 
         <Button kind="primary" label="Save" disabled={!draft} onPress={save} />
+        {task ? <PastPeriods task={task} /> : null}
         {task ? (
           <View style={{ gap: 8 }}>
             <Button
@@ -260,5 +373,37 @@ function TaskForm({ task, today }: { task: Task | undefined; today: Day }) {
         ) : null}
       </ScrollView>
     </KeyboardAvoidingView>
+  );
+}
+
+function PastPeriods({ task }: { task: Task }) {
+  const theme = useTheme();
+  const { today, amountOf } = useAppState();
+  const periods = pastPeriods(task, today, amountOf);
+  if (periods.length === 0) return null;
+  return (
+    <Field label="Earlier periods">
+      {periods.map((p) => (
+        <View key={p.start} style={{ flexDirection: 'row', gap: 12 }}>
+          <Text style={{ flex: 1, color: theme.text, fontSize: 15 }}>
+            {formatRange(p.start, p.end)}
+          </Text>
+          <Text style={{ color: theme.muted, fontSize: 15 }}>
+            {progressText(task, p.amount, p.target ?? 1)}
+          </Text>
+          <Text
+            style={{
+              minWidth: 48,
+              textAlign: 'right',
+              fontSize: 15,
+              fontWeight: '700',
+              color: p.ratio >= 1 ? theme.accent : theme.text,
+            }}
+          >
+            {percent(p.ratio)}
+          </Text>
+        </View>
+      ))}
+    </Field>
   );
 }

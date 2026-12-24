@@ -53,3 +53,30 @@ export function formatDay(day: Day): string {
     timeZone: 'UTC',
   });
 }
+
+/** The Monday of the week a day is in. */
+export function mondayOf(day: Day): Day {
+  return addDays(day, -((weekday(day) + 6) % 7));
+}
+
+/** The first day of the month that is `count` months after the month of `day`. */
+export function firstOfMonth(day: Day, count = 0): Day {
+  const first = new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1 + count, 1));
+  return first.toISOString().slice(0, 10);
+}
+
+export function monthsBetween(from: Day, to: Day): number {
+  const index = (day: Day) => Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7));
+  return index(to) - index(from);
+}
+
+/** Such as "28 Dec to 3 Jan". */
+export function formatRange(start: Day, end: Day): string {
+  const short = (day: Day) =>
+    new Date(toUtc(day)).toLocaleDateString('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      timeZone: 'UTC',
+    });
+  return start === end ? short(start) : `${short(start)} to ${short(end)}`;
+}

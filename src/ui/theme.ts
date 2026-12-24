@@ -3,6 +3,7 @@ import { useColorScheme } from 'react-native';
 const light = {
   background: '#F6F6F3',
   card: '#FFFFFF',
+  reachedCard: '#E3F1E8',
   text: '#1C1D1A',
   muted: '#676A62',
   border: '#DEDFD8',
@@ -15,6 +16,7 @@ const light = {
 const dark: typeof light = {
   background: '#131512',
   card: '#1D201C',
+  reachedCard: '#1B3527',
   text: '#ECEEE8',
   muted: '#A0A59A',
   border: '#31352F',

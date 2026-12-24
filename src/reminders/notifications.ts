@@ -1,7 +1,7 @@
 import * as Notifications from 'expo-notifications';
 
 import { atTime } from '../domain/dates';
-import { versionOn, type Reminder } from '../domain/tasks';
+import type { Reminder } from '../domain/tasks';
 
 const CHANNEL = 'reminders';
 
@@ -30,11 +30,6 @@ async function ensureChannel() {
   });
 }
 
-function describeReminder({ task, day }: Reminder): string {
-  const target = versionOn(task, day)?.target ?? null;
-  return target === null ? 'Due today' : `Today's target: ${target} ${task.unit}`.trim();
-}
-
 let queue: Promise<void> = Promise.resolve();
 
 /** Makes the scheduled notifications match `reminders`, touching only what changed. */
@@ -46,10 +41,7 @@ export function syncReminders(reminders: Reminder[]): Promise<void> {
 async function apply(reminders: Reminder[]) {
   // The text is part of the identifier, so renaming a task replaces its notifications.
   const wanted = new Map(
-    reminders.map((r) => {
-      const body = describeReminder(r);
-      return [[r.task.id, r.day, r.time, r.task.title, body].join('|'), { ...r, body }];
-    }),
+    reminders.map((r) => [[r.task.id, r.day, r.time, r.task.title, r.body].join('|'), r]),
   );
   const scheduled = await Notifications.getAllScheduledNotificationsAsync();
   for (const { identifier } of scheduled) {

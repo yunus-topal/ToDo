@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Pressable, ScrollView, Text } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { describe } from '../domain/recurrence';
@@ -12,23 +12,25 @@ export default function TasksScreen() {
   const insets = useSafeAreaInsets();
   const { tasks } = useAppState();
   const active = tasks.filter((t) => t.archivedOn === null);
-  const archived = tasks.filter((t) => t.archivedOn !== null);
+  const isPeriod = (t: Task) => currentVersion(t).recurrence.type === 'period';
+  const groups = [
+    { title: 'On certain days', tasks: active.filter((t) => !isPeriod(t)) },
+    { title: 'Over a period', tasks: active.filter(isPeriod) },
+    { title: 'Archived', tasks: tasks.filter((t) => t.archivedOn !== null) },
+  ].filter((g) => g.tasks.length > 0);
 
   return (
     <ScrollView contentContainerStyle={{ padding: 20, gap: 12, paddingBottom: 20 + insets.bottom }}>
       {tasks.length === 0 ? (
         <Text style={{ color: theme.muted, fontSize: 16 }}>You have no tasks yet.</Text>
       ) : null}
-      {active.map((task) => (
-        <TaskRow key={task.id} task={task} />
-      ))}
-      {archived.length > 0 ? (
-        <Text style={{ color: theme.text, fontSize: 17, fontWeight: '700', marginTop: 12 }}>
-          Archived
-        </Text>
-      ) : null}
-      {archived.map((task) => (
-        <TaskRow key={task.id} task={task} />
+      {groups.map((group) => (
+        <View key={group.title} style={{ gap: 12, marginBottom: 12 }}>
+          <Text style={{ color: theme.text, fontSize: 17, fontWeight: '700' }}>{group.title}</Text>
+          {group.tasks.map((task) => (
+            <TaskRow key={task.id} task={task} />
+          ))}
+        </View>
       ))}
     </ScrollView>
   );

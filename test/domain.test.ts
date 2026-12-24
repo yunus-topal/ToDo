@@ -1,21 +1,30 @@
 import { describe, expect, it } from 'vitest';
 
 import { addDays, daysInMonth, type Day } from '../src/domain/dates';
-import { describe as describeRule, matches, type Recurrence } from '../src/domain/recurrence';
+import {
+  describe as describeRule,
+  matches,
+  periodAt,
+  type DayRule,
+  type PeriodRule,
+  type Recurrence,
+} from '../src/domain/recurrence';
 import {
   averageCompletion,
   completion,
   editVersions,
   isDue,
   newVersions,
+  pastPeriods,
   percent,
   tasksFor,
   upcomingReminders,
+  type AmountLookup,
   type Task,
   type TaskDraft,
 } from '../src/domain/tasks';
 
-function dueDays(rule: Recurrence, from: Day, count: number): Day[] {
+function dueDays(rule: DayRule, from: Day, count: number): Day[] {
   return Array.from({ length: count }, (_, i) => addDays(from, i)).filter((d) => matches(rule, d));
 }
 
@@ -92,10 +101,9 @@ describe('completion', () => {
 
   it('counts a missed day as 0', () => {
     const t = task();
-    const items = [
-      { task: t, day: '2026-01-05', amount: 20, overdue: false },
-      { task: t, day: '2026-01-06', amount: 0, overdue: false },
-    ];
+    const items = ['2026-01-05', '2026-01-06'].flatMap((day) =>
+      tasksFor([t], day, day, (_id, d) => (d === '2026-01-05' ? 20 : 0)),
+    );
     expect(percent(averageCompletion(items)!)).toBe('67%');
     expect(averageCompletion([])).toBeNull();
   });
@@ -180,5 +188,103 @@ describe('reminders', () => {
         { limit: 3 },
       ),
     ).toHaveLength(3);
+  });
+});
+
+describe('period tasks', () => {
+  const weekly: PeriodRule = { type: 'period', unit: 'week', every: 1, anchor: '2026-12-24' };
+  const logs: Record<string, number> = {
+    '2026-12-13': 1, // Sunday
+    '2026-12-14': 1, // Monday
+    '2026-12-16': 2,
+    '2026-12-20': 1, // Sunday
+    '2026-12-21': 1, // Monday
+    '2026-12-23': 1,
+  };
+  const amountOf = (_id: string, day: Day) => logs[day] ?? 0;
+  const gym = (patch: Partial<Task> = {}): Task => ({
+    ...task({ title: 'Gym', unit: 'visits' }),
+    versions: [{ from: '2026-12-07', recurrence: weekly, target: 4 }],
+    ...patch,
+  });
+  const at = (rule: PeriodRule, day: Day) => Object.values(periodAt(rule, day)).join(' ');
+
+  it('splits time into weeks from Monday, months from the 1st, and blocks of days', () => {
+    expect(at(weekly, '2026-12-21')).toBe('2026-12-21 2026-12-27');
+    expect(at(weekly, '2026-12-20')).toBe('2026-12-14 2026-12-20');
+    const month: PeriodRule = { type: 'period', unit: 'month', every: 1, anchor: '2026-12-24' };
+    expect(at(month, '2028-02-10')).toBe('2028-02-01 2028-02-29');
+    const days: PeriodRule = { type: 'period', unit: 'day', every: 3, anchor: '2026-12-24' };
+    expect(at(days, '2026-12-26')).toBe('2026-12-24 2026-12-26');
+    expect(at(days, '2026-12-27')).toBe('2026-12-27 2026-12-29');
+    expect(at(days, '2026-12-23')).toBe('2026-12-21 2026-12-23');
+  });
+
+  it('supports blocks of several weeks or months', () => {
+    expect(at({ ...weekly, every: 2 }, '2027-01-04')).toBe('2027-01-04 2027-01-17');
+    expect(at({ ...weekly, every: 2 }, '2026-12-20')).toBe('2026-12-07 2026-12-20');
+    const quarter: PeriodRule = { type: 'period', unit: 'month', every: 3, anchor: '2026-10-05' };
+    expect(at(quarter, '2026-12-31')).toBe('2026-10-01 2026-12-31');
+    expect(at(quarter, '2027-01-01')).toBe('2027-01-01 2027-03-31');
+  });
+
+  it('adds up the period, starts again at 0, and stays visible past the target', () => {
+    const show = (day: Day) => tasksFor([gym()], day, day, amountOf)[0];
+    expect(show('2026-12-19')).toMatchObject({ amount: 4, ratio: 1 });
+    expect(show('2026-12-24')).toMatchObject({ amount: 2, ratio: 0.5 });
+    expect(show('2026-12-28')).toMatchObject({ amount: 0, ratio: 0 });
+    const over = tasksFor([gym()], '2026-12-24', '2026-12-24', (_id, d) =>
+      d < '2026-12-24' ? 2 : 0,
+    );
+    expect(over[0].ratio).toBe(1.5);
+    expect(averageCompletion(over)).toBeNull();
+  });
+
+  it('keeps the result of every past period', () => {
+    expect(pastPeriods(gym(), '2026-12-24', amountOf).map((p) => [p.start, p.amount])).toEqual([
+      ['2026-12-14', 4],
+      ['2026-12-07', 1],
+    ]);
+  });
+
+  it('applies a new target to the current period but not to earlier ones', () => {
+    const versions = editVersions(gym(), draft({ recurrence: weekly, target: 1 }), '2026-12-24');
+    const edited = gym({ versions });
+    expect(tasksFor([edited], '2026-12-21', '2026-12-24', amountOf)[0].ratio).toBe(2);
+    expect(pastPeriods(edited, '2026-12-24', amountOf)[0].ratio).toBe(1);
+  });
+
+  it('counts what was already logged this week when a day task becomes weekly', () => {
+    // The step 1 workaround: a Sunday task, logged ahead on the coming Sunday.
+    const sunday = gym({
+      versions: [{ from: '2026-12-01', recurrence: { type: 'weekly', days: [0] }, target: 5 }],
+    });
+    const versions = editVersions(sunday, draft({ recurrence: weekly, target: 5 }), '2026-12-24');
+    const ahead = (_id: string, day: Day) => (day === '2026-12-27' ? 3 : 0);
+    const edited = gym({ versions });
+    expect(tasksFor([edited], '2026-12-24', '2026-12-24', ahead)[0].amount).toBe(3);
+    expect(isDue(edited, '2026-12-20')).toBe(true);
+    expect(isDue(edited, '2026-12-22')).toBe(false);
+  });
+
+  it('starts a new task at the beginning of its period', () => {
+    const [version] = newVersions(draft({ recurrence: weekly, start: '2026-12-24' }));
+    expect(version.from).toBe('2026-12-21');
+  });
+
+  it('reminds daily until the target is reached, but not on a day with a visit', () => {
+    const remind = (amounts: AmountLookup, today: Day) =>
+      upcomingReminders([gym({ reminderTime: '18:00' })], amounts, () => true, today, { days: 5 });
+    // Wednesday already has a visit.
+    expect(remind(amountOf, '2026-12-23').map((r) => [r.day, r.body])).toEqual([
+      ['2026-12-24', '2 of 4 visits, 3 days left'],
+      ['2026-12-25', '2 of 4 visits, 2 days left'],
+      ['2026-12-26', '2 of 4 visits, 1 day left'],
+      ['2026-12-27', '2 of 4 visits, last day'],
+    ]);
+    // Reached: silent until Monday.
+    expect(
+      remind((_id, d) => (d === '2026-12-23' ? 4 : 0), '2026-12-24').map((r) => r.day),
+    ).toEqual(['2026-12-28']);
   });
 });

@@ -1,6 +1,18 @@
-import { dayOfMonth, daysBetween, daysInMonth, formatDay, weekday, type Day } from './dates';
+import {
+  addDays,
+  dayOfMonth,
+  daysBetween,
+  daysInMonth,
+  firstOfMonth,
+  formatDay,
+  mondayOf,
+  monthsBetween,
+  weekday,
+  type Day,
+} from './dates';
 
-export type Recurrence =
+/** Due on certain days. Each of those days has its own result. */
+export type DayRule =
   | { type: 'once'; date: Day }
   /** Every `every` days, counted from `anchor`. */
   | { type: 'interval'; every: number; anchor: Day }
@@ -9,7 +21,34 @@ export type Recurrence =
   /** In a month that is too short, the task falls on the last day. */
   | { type: 'monthly'; days: number[] };
 
-export function matches(rule: Recurrence, day: Day): boolean {
+export type PeriodUnit = 'day' | 'week' | 'month';
+
+/**
+ * Open on every day, with one result for the whole period. Periods are blocks of `every` units.
+ * The block holding `anchor` is one of them. Weeks start on Monday and months on the 1st.
+ */
+export type PeriodRule = { type: 'period'; unit: PeriodUnit; every: number; anchor: Day };
+
+export type Recurrence = DayRule | PeriodRule;
+
+/** Both ends are included. */
+export type Period = { start: Day; end: Day };
+
+export function periodAt(rule: PeriodRule, day: Day): Period {
+  if (rule.unit === 'month') {
+    const block = Math.floor(monthsBetween(rule.anchor, day) / rule.every);
+    return {
+      start: firstOfMonth(rule.anchor, block * rule.every),
+      end: addDays(firstOfMonth(rule.anchor, (block + 1) * rule.every), -1),
+    };
+  }
+  const first = rule.unit === 'week' ? mondayOf(rule.anchor) : rule.anchor;
+  const length = rule.unit === 'week' ? rule.every * 7 : rule.every;
+  const start = addDays(first, Math.floor(daysBetween(first, day) / length) * length);
+  return { start, end: addDays(start, length - 1) };
+}
+
+export function matches(rule: DayRule, day: Day): boolean {
   switch (rule.type) {
     case 'once':
       return rule.date === day;
@@ -38,6 +77,8 @@ export function ordinal(n: number): string {
 
 export function describe(rule: Recurrence): string {
   switch (rule.type) {
+    case 'period':
+      return rule.every === 1 ? `Each ${rule.unit}` : `Each ${rule.every}-${rule.unit} period`;
     case 'once':
       return `Once, ${formatDay(rule.date)}`;
     case 'interval':

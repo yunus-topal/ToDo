@@ -24,6 +24,13 @@ npm run android     # needs Android Studio and a phone or emulator
 - `src/app` and `src/ui` are the screens.
 - `supabase/migrations` is the server's database. Row level security limits each account to its own rows.
 
-Editing a task's rule or target takes effect from today. Earlier days keep the rule and target they had.
+## Two kinds of task
 
-Reminders are scheduled for the next 60 days (200 at most) and topped up whenever the app opens.
+- **On certain days:** every X days, chosen weekdays, days of the month, or once. Each day it is due has its own result.
+- **Over a period:** a target for each week, month, or block of days, weeks or months. It is open on every day, stays visible after the target is reached, and starts again at 0 in the next period.
+
+Amounts are always stored on the day they were logged. A period's result is the sum of its days, so nothing has to run when a period ends and every past period can be worked out again.
+
+A task keeps a list of versions, each with a rule, a target and the day it starts. Editing adds a version from today, or from the start of the current period for a period task. Earlier results keep the rule and target they had.
+
+Reminders are scheduled for the next 60 days (200 at most) and topped up whenever the app opens. A period task reminds you daily until its target is reached, except on days that already have something logged.
