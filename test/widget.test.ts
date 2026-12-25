@@ -101,7 +101,8 @@ describe('widget', () => {
       'Fri 25 Dec',
       '0 of 2 done',
       'Gym',
-      '0 of 2 visits (0%), 2 days left',
+      '0%',
+      '0 of 2 visits, 2 days left',
       '+1',
       'Water plants',
     ]);
@@ -111,7 +112,7 @@ describe('widget', () => {
     await send('WIDGET_CLICK', 'gym', '2026-12-25');
     await send('WIDGET_CLICK', 'gym', '2026-12-25');
     const shown = await send('WIDGET_CLICK', 'gym', '2026-12-25');
-    expect(shown).toContain('3 of 2 visits (150%), 2 days left');
+    expect(shown).toEqual(expect.arrayContaining(['150%', '3 of 2 visits, 2 days left']));
     expect(repository.logs()).toMatchObject([{ taskId: 'gym', day: '2026-12-25', amount: 3 }]);
   });
 

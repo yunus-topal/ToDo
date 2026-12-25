@@ -43,4 +43,4 @@ Amounts are always stored on the day they were logged. A period's result is the 
 
 A task keeps a list of versions, each with a rule, a target and the day it starts. Editing adds a version from today, or from the start of the current period for a period task. Earlier results keep the rule and target they had.
 
-Reminders are scheduled for the next 60 days (200 at most) and topped up whenever the app opens. A period task reminds you daily until its target is reached, except on days that already have something logged.
+Reminders are scheduled for the next 60 days (200 at most) and topped up whenever the app opens. A period task reminds you daily until its target is reached, except on days that already have something logged. The app asks Android for exact alarms, because without them a reminder can arrive up to an hour late. Google Play only allows that permission for some kinds of app, so check its rules before publishing there.

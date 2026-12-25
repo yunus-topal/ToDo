@@ -79,7 +79,7 @@ function TaskRow({ item, today, theme }: { item: DueTask; today: Day; theme: The
   const tap = { clickAction: TAP_TASK, clickActionData: { taskId: task.id, day } };
   const open = { clickAction: 'OPEN_URI', clickActionData: { uri: `todo:///?log=${task.id}` } };
   const details = [
-    target === null ? null : `${progressText(task, amount, target)} (${percent(ratio)})`,
+    target === null ? null : progressText(task, amount, target),
     period ? timeLeft(period, today) : null,
     overdue ? 'overdue' : null,
   ].filter((d) => d !== null);
@@ -89,7 +89,7 @@ function TaskRow({ item, today, theme }: { item: DueTask; today: Day; theme: The
     <FlexWidget style={{ width: 'match_parent', paddingBottom: 6 }}>
       <FlexWidget
         {...(target === null ? tap : open)}
-        accessibilityLabel={[task.title, reached ? 'done' : 'not done', ...details].join(', ')}
+        accessibilityLabel={[task.title, percent(ratio), ...details].join(', ')}
         style={{
           width: 'match_parent',
           flexDirection: 'row',
@@ -119,12 +119,27 @@ function TaskRow({ item, today, theme }: { item: DueTask; today: Day; theme: The
           />
         </FlexWidget>
         <FlexWidget style={{ flex: 1, marginHorizontal: 12 }}>
-          <TextWidget
-            text={task.title}
-            maxLines={1}
-            truncate="END"
-            style={{ color: theme.text, fontSize: 15, fontWeight: '600' }}
-          />
+          <FlexWidget style={{ width: 'match_parent', flexDirection: 'row', alignItems: 'center' }}>
+            <FlexWidget style={{ flex: 1 }}>
+              <TextWidget
+                text={task.title}
+                maxLines={1}
+                truncate="END"
+                style={{ color: theme.text, fontSize: 15, fontWeight: '600' }}
+              />
+            </FlexWidget>
+            {target !== null ? (
+              <TextWidget
+                text={percent(ratio)}
+                style={{
+                  color: reached ? theme.accent : theme.text,
+                  fontSize: 14,
+                  fontWeight: '700',
+                  marginLeft: 8,
+                }}
+              />
+            ) : null}
+          </FlexWidget>
           {details.length > 0 ? (
             <TextWidget
               text={details.join(', ')}
@@ -161,7 +176,8 @@ function TaskRow({ item, today, theme }: { item: DueTask; today: Day; theme: The
 }
 
 function Bar({ ratio, theme }: { ratio: number; theme: Theme }) {
-  const filled = Math.min(ratio, 1);
+  // Android only takes whole numbers here.
+  const filled = Math.round(Math.min(ratio, 1) * 100);
   return (
     <FlexWidget
       style={{
@@ -177,7 +193,7 @@ function Bar({ ratio, theme }: { ratio: number; theme: Theme }) {
       {filled > 0 ? (
         <FlexWidget style={{ flex: filled, height: 5, backgroundColor: theme.accent }} />
       ) : null}
-      {filled < 1 ? <FlexWidget style={{ flex: 1 - filled, height: 5 }} /> : null}
+      {filled < 100 ? <FlexWidget style={{ flex: 100 - filled, height: 5 }} /> : null}
     </FlexWidget>
   );
 }
