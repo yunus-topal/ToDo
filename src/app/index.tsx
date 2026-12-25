@@ -1,0 +1,135 @@
+import { router } from 'expo-router';
+import { useState, type ReactNode } from 'react';
+import { ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { addDays, formatDay, type Day } from '../domain/dates';
+import { averageCompletion, percent, tasksFor, type DueTask } from '../domain/tasks';
+import { setAmount, useAppState } from '../state/store';
+import { Button, Chip, Row } from '../ui/controls';
+import { DueTaskRow } from '../ui/DueTaskRow';
+import { LogSheet } from '../ui/LogSheet';
+import { useTheme } from '../ui/theme';
+
+type Filter = 'all' | 'open' | 'reached';
+const FILTERS: { value: Filter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'open', label: 'To do' },
+  { value: 'reached', label: 'Reached' },
+];
+
+export default function TodayScreen() {
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const { tasks, amountOf, today } = useAppState();
+  // null follows the calendar, so the screen moves on by itself at midnight.
+  const [chosenDay, setChosenDay] = useState<Day | null>(null);
+  const [logging, setLogging] = useState<DueTask | null>(null);
+  const [filter, setFilter] = useState<Filter>('all');
+
+  const day = chosenDay ?? today;
+  const items = tasksFor(tasks, day, today, amountOf);
+  const shown = items.filter((i) => filter === 'all' || i.ratio >= 1 === (filter === 'reached'));
+  const daily = shown.filter((i) => i.period === null);
+  const ongoing = shown.filter((i) => i.period !== null);
+  const average = averageCompletion(items);
+  const subtitle = [
+    day === today ? formatDay(day) : null,
+    // A day that hasn't come yet has no score.
+    average !== null && day <= today ? `${percent(average)} on average` : null,
+  ].filter((part) => part !== null);
+  const go = (next: Day) => setChosenDay(next === today ? null : next);
+
+  function press(item: DueTask) {
+    if (item.target === null) setAmount(item.task, item.day, item.amount > 0 ? 0 : 1);
+    else setLogging(item);
+  }
+
+  const row = (item: DueTask) => (
+    <DueTaskRow
+      key={item.task.id}
+      item={item}
+      today={today}
+      onPress={() => press(item)}
+      onAddOne={() => setAmount(item.task, item.day, amountOf(item.task.id, item.day) + 1)}
+    />
+  );
+
+  return (
+    <View style={{ flex: 1, paddingTop: insets.top }}>
+      <ScrollView contentContainerStyle={{ padding: 20, gap: 12 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: theme.text, fontSize: 30, fontWeight: '800' }}>
+              {day === today ? 'Today' : formatDay(day)}
+            </Text>
+            <Text style={{ color: theme.muted, fontSize: 15 }}>{subtitle.join(', ')}</Text>
+          </View>
+          <Chip label="‹" onPress={() => go(addDays(day, -1))} />
+          <Chip label="›" onPress={() => go(addDays(day, 1))} />
+        </View>
+        {day !== today ? (
+          <Row>
+            <Chip label="Back to today" onPress={() => setChosenDay(null)} />
+          </Row>
+        ) : null}
+        {items.length > 0 ? (
+          <Row>
+            {FILTERS.map(({ value, label }) => (
+              <Chip
+                key={value}
+                label={label}
+                selected={filter === value}
+                onPress={() => setFilter(value)}
+              />
+            ))}
+          </Row>
+        ) : null}
+        {daily.length > 0 ? (
+          <Heading>{day === today ? 'Due today' : 'Due this day'}</Heading>
+        ) : null}
+        {daily.map(row)}
+        {ongoing.length > 0 ? <Heading>Ongoing</Heading> : null}
+        {ongoing.map(row)}
+        {shown.length === 0 ? (
+          <Text style={{ color: theme.muted, fontSize: 16, paddingVertical: 24 }}>
+            {tasks.length === 0
+              ? 'Add your first task to get started.'
+              : items.length === 0
+                ? 'No tasks are due on this day.'
+                : filter === 'open'
+                  ? 'Everything here has reached its target.'
+                  : 'Nothing has reached its target yet.'}
+          </Text>
+        ) : null}
+      </ScrollView>
+      <View
+        style={{
+          flexDirection: 'row',
+          gap: 8,
+          paddingHorizontal: 20,
+          paddingTop: 12,
+          paddingBottom: 12 + insets.bottom,
+          borderTopWidth: 1,
+          borderColor: theme.border,
+        }}
+      >
+        <Button label="All tasks" onPress={() => router.push('/tasks')} />
+        <Button label="Account" onPress={() => router.push('/account')} />
+        <View style={{ flex: 1 }}>
+          <Button kind="primary" label="Add task" onPress={() => router.push('/task/new')} />
+        </View>
+      </View>
+      {logging ? <LogSheet item={logging} onClose={() => setLogging(null)} /> : null}
+    </View>
+  );
+}
+
+function Heading({ children }: { children: ReactNode }) {
+  const theme = useTheme();
+  return (
+    <Text style={{ color: theme.text, fontSize: 17, fontWeight: '700', marginTop: 8 }}>
+      {children}
+    </Text>
+  );
+}
