@@ -1,11 +1,11 @@
-import { router } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { addDays, formatDay, type Day } from '../domain/dates';
 import { averageCompletion, percent, tasksFor, type DueTask } from '../domain/tasks';
-import { setAmount, useAppState } from '../state/store';
+import { tapTask, useAppState } from '../state/store';
 import { Button, Chip, Row } from '../ui/controls';
 import { DueTaskRow } from '../ui/DueTaskRow';
 import { LogSheet } from '../ui/LogSheet';
@@ -40,8 +40,17 @@ export default function TodayScreen() {
   ].filter((part) => part !== null);
   const go = (next: Day) => setChosenDay(next === today ? null : next);
 
+  // The widget opens the app with the task to log.
+  const { log } = useLocalSearchParams<{ log?: string }>();
+  useEffect(() => {
+    if (!log) return;
+    setChosenDay(null);
+    setLogging(tasksFor(tasks, today, today, amountOf).find((i) => i.task.id === log) ?? null);
+    router.setParams({ log: undefined });
+  }, [log, tasks, today, amountOf]);
+
   function press(item: DueTask) {
-    if (item.target === null) setAmount(item.task, item.day, item.amount > 0 ? 0 : 1);
+    if (item.target === null) tapTask(item);
     else setLogging(item);
   }
 
@@ -51,7 +60,7 @@ export default function TodayScreen() {
       item={item}
       today={today}
       onPress={() => press(item)}
-      onAddOne={() => setAmount(item.task, item.day, amountOf(item.task.id, item.day) + 1)}
+      onAddOne={() => tapTask(item)}
     />
   );
 

@@ -1,6 +1,6 @@
 import { useColorScheme } from 'react-native';
 
-const light = {
+export const light = {
   background: '#F6F6F3',
   card: '#FFFFFF',
   reachedCard: '#E3F1E8',
@@ -11,9 +11,11 @@ const light = {
   onAccent: '#FFFFFF',
   track: '#E6E8E1',
   danger: '#B3372A',
-};
+} as const;
 
-const dark: typeof light = {
+export type Theme = Record<keyof typeof light, `#${string}`>;
+
+export const dark: Theme = {
   background: '#131512',
   card: '#1D201C',
   reachedCard: '#1B3527',
@@ -26,6 +28,6 @@ const dark: typeof light = {
   danger: '#F0897C',
 };
 
-export function useTheme() {
+export function useTheme(): Theme {
   return useColorScheme() === 'dark' ? dark : light;
 }
