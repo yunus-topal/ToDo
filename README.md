@@ -21,8 +21,18 @@ npm run android     # needs Android Studio and a phone or emulator
 - `src/data` stores everything in SQLite on the phone, so the app works offline and without an account.
 - `src/sync` copies changes to and from a server. `SyncBackend` in `sync.ts` is all a different host would need to implement. The newest edit wins.
 - `src/reminders` schedules notifications on the phone.
+- `src/widget` is the home screen widget. A tap on it runs `handler.ts` in the background, even when the app is closed, and writes to the same database.
 - `src/app` and `src/ui` are the screens.
 - `supabase/migrations` is the server's database. Row level security limits each account to its own rows.
+
+## Home screen widget
+
+Long-press the home screen, choose Widgets, and add **Today** from Todo. It lists the day's tasks with unfinished ones first.
+
+- Tapping a yes or no task ticks it, and **+1** adds 1 to a period task.
+- Tapping any other task opens the app to log an amount.
+
+The widget updates with every change on the phone. Android also refreshes it every 30 minutes, so a new day can take that long to show. Taps made while the app is closed sync the next time it opens.
 
 ## Two kinds of task
 
@@ -33,4 +43,4 @@ Amounts are always stored on the day they were logged. A period's result is the 
 
 A task keeps a list of versions, each with a rule, a target and the day it starts. Editing adds a version from today, or from the start of the current period for a period task. Earlier results keep the rule and target they had.
 
-Reminders are scheduled for the next 60 days (200 at most) and topped up whenever the app opens. A period task reminds you daily until its target is reached, except on days that already have something logged.
+Reminders are scheduled for the next 60 days (200 at most) and topped up whenever the app opens. A period task reminds you daily until its target is reached, except on days that already have something logged. The app asks Android for exact alarms, because without them a reminder can arrive up to an hour late. Google Play only allows that permission for some kinds of app, so check its rules before publishing there.

@@ -1,8 +1,8 @@
 import { Pressable, Text, View } from 'react-native';
 
-import { daysBetween, formatDay, formatRange, type Day } from '../domain/dates';
+import { formatDay, formatRange, type Day } from '../domain/dates';
 import { describe } from '../domain/recurrence';
-import { percent, progressText, versionOn, type DueTask } from '../domain/tasks';
+import { percent, progressText, timeLeft, versionOn, type DueTask } from '../domain/tasks';
 import { useTheme } from './theme';
 
 function when({ task, day, period, overdue }: DueTask, today: Day): string {
@@ -10,8 +10,7 @@ function when({ task, day, period, overdue }: DueTask, today: Day): string {
   const rule = describe(versionOn(task, day)!.recurrence);
   if (!period) return rule;
   if (today < period.start || today > period.end) return formatRange(period.start, period.end);
-  const left = daysBetween(today, period.end);
-  return `${rule}, ${left === 0 ? 'last day' : left === 1 ? '1 day left' : `${left} days left`}`;
+  return `${rule}, ${timeLeft(period, today)}`;
 }
 
 export function DueTaskRow(props: {
