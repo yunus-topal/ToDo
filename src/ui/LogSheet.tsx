@@ -3,10 +3,11 @@ import { KeyboardAvoidingView, Modal, Pressable, Text, View } from 'react-native
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { addDays, formatDay } from '../domain/dates';
-import { completion, percent, progressText, type DueTask } from '../domain/tasks';
+import { completion, percent, progressText, timeLeft, type DueTask } from '../domain/tasks';
 import { setAmount, useAppState } from '../state/store';
 import { Button, Chip, Input, Row } from './controls';
 import { formatAmount, parseAmount } from '../domain/numbers';
+import { LabelPills } from './labels';
 import { useTheme } from './theme';
 
 export function LogSheet({ item, onClose }: { item: DueTask; onClose: () => void }) {
@@ -59,9 +60,10 @@ export function LogSheet({ item, onClose }: { item: DueTask; onClose: () => void
             <Text style={{ color: theme.text, fontSize: 20, fontWeight: '700' }}>{task.title}</Text>
             <Text style={{ color: theme.muted, fontSize: 15 }}>
               {period
-                ? `${progressText(task, total, target)} in this period`
+                ? `${progressText(task, total, target)}, ${timeLeft(period, day)}`
                 : `${formatDay(day)}, target ${formatAmount(target)} ${task.unit}`}
             </Text>
+            <LabelPills labels={task.labels} />
             {otherDays.length > 0 ? (
               <Text style={{ color: theme.muted, fontSize: 15 }}>
                 Already logged on {otherDays.join(', ')}

@@ -41,16 +41,26 @@ export function Button(props: {
   );
 }
 
-export function Chip(props: { label: string; selected?: boolean; onPress: () => void }) {
+export function Chip(props: {
+  label: string;
+  selected?: boolean;
+  /** Color of a dot in front of the label. */
+  dot?: string;
+  compact?: boolean;
+  onPress: () => void;
+}) {
   const theme = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected: props.selected ?? false }}
       onPress={props.onPress}
+      hitSlop={props.compact ? { top: 4, bottom: 4 } : undefined}
       style={{
         minWidth: 44,
-        minHeight: 44,
+        minHeight: props.compact ? 36 : 44,
+        flexDirection: 'row',
+        gap: 6,
         paddingHorizontal: 12,
         borderRadius: 22,
         borderWidth: 1,
@@ -60,7 +70,25 @@ export function Chip(props: { label: string; selected?: boolean; onPress: () => 
         backgroundColor: props.selected ? theme.accent : theme.card,
       }}
     >
-      <Text style={{ fontSize: 15, color: props.selected ? theme.onAccent : theme.text }}>
+      {props.dot ? (
+        <View
+          style={{
+            width: 10,
+            height: 10,
+            borderRadius: 5,
+            // Keeps the dot visible on a selected chip.
+            borderWidth: props.selected ? 1 : 0,
+            borderColor: theme.onAccent,
+            backgroundColor: props.dot,
+          }}
+        />
+      ) : null}
+      <Text
+        style={{
+          fontSize: props.compact ? 14 : 15,
+          color: props.selected ? theme.onAccent : theme.text,
+        }}
+      >
         {props.label}
       </Text>
     </Pressable>

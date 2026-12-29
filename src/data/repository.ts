@@ -14,10 +14,15 @@ export type Db = {
 export type TaskRecord = Task & { deleted: boolean; updatedAt: number };
 export type LogRecord = { taskId: string; day: Day; amount: number; updatedAt: number };
 
+export type LabelRecord = { name: string; color: string; updatedAt: number };
+export type Records = { tasks: TaskRecord[]; logs: LogRecord[]; labels: LabelRecord[] };
+type Table = keyof Records;
+
 type TaskRow = {
   id: string;
   title: string;
   unit: string;
+  labels: string;
   versions: string;
   reminder_time: string | null;
   archived_on: string | null;
@@ -25,6 +30,7 @@ type TaskRow = {
   updated_at: number;
 };
 type LogRow = { task_id: string; day: string; amount: number; updated_at: number };
+type LabelRow = { name: string; color: string; updated_at: number };
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS tasks (
@@ -36,7 +42,8 @@ const SCHEMA = `
     archived_on TEXT,
     deleted INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
-    dirty INTEGER NOT NULL
+    dirty INTEGER NOT NULL,
+    labels TEXT NOT NULL DEFAULT '[]'
   );
   CREATE TABLE IF NOT EXISTS logs (
     task_id TEXT NOT NULL,
@@ -46,6 +53,12 @@ const SCHEMA = `
     dirty INTEGER NOT NULL,
     PRIMARY KEY (task_id, day)
   );
+  CREATE TABLE IF NOT EXISTS labels (
+    name TEXT PRIMARY KEY,
+    color TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    dirty INTEGER NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `;
 
@@ -53,6 +66,7 @@ const toTask = (r: TaskRow): TaskRecord => ({
   id: r.id,
   title: r.title,
   unit: r.unit,
+  labels: JSON.parse(r.labels),
   versions: JSON.parse(r.versions),
   reminderTime: r.reminder_time,
   archivedOn: r.archived_on,
@@ -67,12 +81,30 @@ const toLog = (r: LogRow): LogRecord => ({
   updatedAt: r.updated_at,
 });
 
+const toLabel = (r: LabelRow): LabelRecord => ({
+  name: r.name,
+  color: r.color,
+  updatedAt: r.updated_at,
+});
+
 export class Repository {
   constructor(
     private db: Db,
     private now: () => number = Date.now,
   ) {
     db.exec(SCHEMA);
+    this.addMissingLabels();
+  }
+
+  /** Databases made before version 1.3 have no labels. */
+  private addMissingLabels(): void {
+    const columns = this.db.all<{ name: string }>('PRAGMA table_info(tasks)', []);
+    if (columns.some((c) => c.name === 'labels')) return;
+    this.transaction(() => {
+      this.db.exec("ALTER TABLE tasks ADD COLUMN labels TEXT NOT NULL DEFAULT '[]'");
+      // Fetch every task again, in case another device already added labels.
+      this.db.run("DELETE FROM meta WHERE key = 'tasksCursor'", []);
+    });
   }
 
   tasks(): Task[] {
@@ -83,6 +115,15 @@ export class Repository {
 
   logs(): LogRecord[] {
     return this.db.all<LogRow>('SELECT * FROM logs', []).map(toLog);
+  }
+
+  labelColors(): Map<string, string> {
+    const rows = this.db.all<LabelRow>('SELECT * FROM labels', []);
+    return new Map(rows.map((r) => [r.name, r.color]));
+  }
+
+  setLabelColor(name: string, color: string): void {
+    this.writeLabel({ name, color, updatedAt: this.stamp('labels', 'name = ?', [name]) }, true);
   }
 
   saveTask(task: Task, deleted = false): void {
@@ -102,22 +143,23 @@ export class Repository {
     return this.db.all<LogRow>('SELECT * FROM logs WHERE dirty = 1', []).map(toLog);
   }
 
+  dirtyLabels(): LabelRecord[] {
+    return this.db.all<LabelRow>('SELECT * FROM labels WHERE dirty = 1', []).map(toLabel);
+  }
+
   /** Rows edited again while they were being uploaded stay dirty. */
-  markSynced(tasks: TaskRecord[], logs: LogRecord[]): void {
+  markSynced({ tasks = [], logs = [], labels = [] }: Partial<Records>): void {
+    const clean = (table: Table, where: string, key: Param[], updatedAt: number) =>
+      this.db.run(`UPDATE ${table} SET dirty = 0 WHERE ${where} AND updated_at = ?`, [
+        ...key,
+        updatedAt,
+      ]);
     this.transaction(() => {
-      for (const t of tasks) {
-        this.db.run('UPDATE tasks SET dirty = 0 WHERE id = ? AND updated_at = ?', [
-          t.id,
-          t.updatedAt,
-        ]);
-      }
+      for (const t of tasks) clean('tasks', 'id = ?', [t.id], t.updatedAt);
       for (const l of logs) {
-        this.db.run('UPDATE logs SET dirty = 0 WHERE task_id = ? AND day = ? AND updated_at = ?', [
-          l.taskId,
-          l.day,
-          l.updatedAt,
-        ]);
+        clean('logs', 'task_id = ? AND day = ?', [l.taskId, l.day], l.updatedAt);
       }
+      for (const l of labels) clean('labels', 'name = ?', [l.name], l.updatedAt);
     });
   }
 
@@ -125,7 +167,7 @@ export class Repository {
    * Takes rows from the server unless this device has a newer edit. The server wins a tie, so that
    * devices can't end up disagreeing.
    */
-  applyRemote(tasks: TaskRecord[], logs: LogRecord[]): void {
+  applyRemote({ tasks = [], logs = [], labels = [] }: Partial<Records>): void {
     this.transaction(() => {
       for (const t of tasks) {
         if (t.updatedAt >= this.updatedAt('tasks', 'id = ?', [t.id])) this.writeTask(t, false);
@@ -133,6 +175,10 @@ export class Repository {
       for (const l of logs) {
         const known = this.updatedAt('logs', 'task_id = ? AND day = ?', [l.taskId, l.day]);
         if (l.updatedAt >= known) this.writeLog(l, false);
+      }
+      for (const l of labels) {
+        const known = this.updatedAt('labels', 'name = ?', [l.name]);
+        if (l.updatedAt >= known) this.writeLabel(l, false);
       }
     });
   }
@@ -147,7 +193,9 @@ export class Repository {
   }
 
   clear(): void {
-    this.transaction(() => this.db.exec('DELETE FROM tasks; DELETE FROM logs; DELETE FROM meta;'));
+    this.transaction(() =>
+      this.db.exec('DELETE FROM tasks; DELETE FROM logs; DELETE FROM labels; DELETE FROM meta;'),
+    );
   }
 
   private transaction(work: () => void): void {
@@ -161,18 +209,22 @@ export class Repository {
     }
   }
 
-  private updatedAt(table: 'tasks' | 'logs', where: string, params: Param[]): number {
+  private updatedAt(table: Table, where: string, params: Param[]): number {
     const sql = `SELECT updated_at FROM ${table} WHERE ${where}`;
     return this.db.all<{ updated_at: number }>(sql, params)[0]?.updated_at ?? 0;
   }
 
   /** Always later than the row's last edit, even if another device's clock runs ahead. */
-  private stamp(table: 'tasks' | 'logs', where: string, params: Param[]): number {
+  private stamp(table: Table, where: string, params: Param[]): number {
     return Math.max(this.now(), this.updatedAt(table, where, params) + 1);
   }
 
   private writeTask(t: TaskRecord, dirty: boolean): void {
-    this.db.run('INSERT OR REPLACE INTO tasks VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [
+    const sql = `
+      INSERT OR REPLACE INTO tasks
+        (id, title, unit, versions, reminder_time, archived_on, deleted, updated_at, dirty, labels)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+    this.db.run(sql, [
       t.id,
       t.title,
       t.unit,
@@ -182,6 +234,7 @@ export class Repository {
       t.deleted ? 1 : 0,
       t.updatedAt,
       dirty ? 1 : 0,
+      JSON.stringify(t.labels),
     ]);
   }
 
@@ -190,6 +243,15 @@ export class Repository {
       l.taskId,
       l.day,
       l.amount,
+      l.updatedAt,
+      dirty ? 1 : 0,
+    ]);
+  }
+
+  private writeLabel(l: LabelRecord, dirty: boolean): void {
+    this.db.run('INSERT OR REPLACE INTO labels VALUES (?, ?, ?, ?)', [
+      l.name,
+      l.color,
       l.updatedAt,
       dirty ? 1 : 0,
     ]);

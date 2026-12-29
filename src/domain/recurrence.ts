@@ -29,7 +29,10 @@ export type PeriodUnit = 'day' | 'week' | 'month';
  */
 export type PeriodRule = { type: 'period'; unit: PeriodUnit; every: number; anchor: Day };
 
-export type Recurrence = DayRule | PeriodRule;
+/** Fills the time a task spent archived. */
+export type NeverRule = { type: 'never' };
+
+export type Recurrence = DayRule | PeriodRule | NeverRule;
 
 /** Both ends are included. */
 export type Period = { start: Day; end: Day };
@@ -48,8 +51,10 @@ export function periodAt(rule: PeriodRule, day: Day): Period {
   return { start, end: addDays(start, length - 1) };
 }
 
-export function matches(rule: DayRule, day: Day): boolean {
+export function matches(rule: DayRule | NeverRule, day: Day): boolean {
   switch (rule.type) {
+    case 'never':
+      return false;
     case 'once':
       return rule.date === day;
     case 'interval': {
@@ -75,8 +80,28 @@ export function ordinal(n: number): string {
   return `${n}${['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
 }
 
+/** Such as "D", "W" or "2W". Empty for a task that doesn't repeat. */
+export function ruleLetter(rule: Recurrence): string {
+  const count = (n: number) => (n === 1 ? '' : String(n));
+  switch (rule.type) {
+    case 'never':
+    case 'once':
+      return '';
+    case 'period':
+      return count(rule.every) + { day: 'D', week: 'W', month: 'M' }[rule.unit];
+    case 'interval':
+      return `${count(rule.every)}D`;
+    case 'weekly':
+      return rule.days.length === 7 ? 'D' : 'W';
+    case 'monthly':
+      return 'M';
+  }
+}
+
 export function describe(rule: Recurrence): string {
   switch (rule.type) {
+    case 'never':
+      return 'Never';
     case 'period':
       return rule.every === 1 ? `Each ${rule.unit}` : `Each ${rule.every}-${rule.unit} period`;
     case 'once':

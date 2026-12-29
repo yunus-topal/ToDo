@@ -4,9 +4,11 @@ import { AppState } from 'react-native';
 
 import { repository } from '../data/database';
 import { atTime, toDay, type Day } from '../domain/dates';
+import type { LabelColor, LabelColors } from '../domain/labels';
 import {
   editVersions,
   newVersions,
+  restoredVersions,
   tappedAmount,
   upcomingReminders,
   type AmountLookup,
@@ -25,16 +27,18 @@ type State = {
   today: Day;
   tasks: Task[];
   amountOf: AmountLookup;
+  labelColors: LabelColors;
   /** Email of the signed-in account, or null. */
   account: string | null;
   syncStatus: SyncStatus;
 };
 
-function readData(): Pick<State, 'today' | 'tasks' | 'amountOf'> {
+function readData(): Pick<State, 'today' | 'tasks' | 'amountOf' | 'labelColors'> {
   const amounts = new Map(repository.logs().map((l) => [`${l.taskId}|${l.day}`, l.amount]));
   return {
     today: toDay(new Date()),
     tasks: repository.tasks(),
+    labelColors: repository.labelColors(),
     amountOf: (taskId, day) => amounts.get(`${taskId}|${day}`) ?? 0,
   };
 }
@@ -94,6 +98,7 @@ export function createTask(draft: TaskDraft) {
     id: randomUUID(),
     title: draft.title,
     unit: draft.unit,
+    labels: draft.labels,
     versions: newVersions(draft),
     reminderTime: draft.reminderTime,
     archivedOn: null,
@@ -106,6 +111,7 @@ export function editTask(task: Task, draft: TaskDraft) {
     ...task,
     title: draft.title,
     unit: draft.unit,
+    labels: draft.labels,
     versions: editVersions(task, draft, state.today),
     reminderTime: draft.reminderTime,
   });
@@ -113,12 +119,22 @@ export function editTask(task: Task, draft: TaskDraft) {
 }
 
 export function setArchived(task: Task, archived: boolean) {
-  repository.saveTask({ ...task, archivedOn: archived ? state.today : null });
+  repository.saveTask(
+    archived
+      ? { ...task, archivedOn: state.today }
+      : { ...task, versions: restoredVersions(task, state.today), archivedOn: null },
+  );
   changed();
 }
 
 export function deleteTask(task: Task) {
   repository.saveTask(task, true);
+  changed();
+}
+
+/** Applies to every task with the label. */
+export function setLabelColors(colors: Record<string, LabelColor>) {
+  for (const [label, color] of Object.entries(colors)) repository.setLabelColor(label, color);
   changed();
 }
 

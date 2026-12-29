@@ -1,5 +1,7 @@
 import { useColorScheme } from 'react-native';
 
+import type { LabelColor } from '../domain/labels';
+
 export const light = {
   background: '#F6F6F3',
   card: '#FFFFFF',
@@ -30,4 +32,30 @@ export const dark: Theme = {
 
 export function useTheme(): Theme {
   return useColorScheme() === 'dark' ? dark : light;
+}
+
+const lightLabels: Record<LabelColor, string> = {
+  blue: '#257DE0',
+  orange: '#F47230',
+  aqua: '#00B894',
+  yellow: '#F2A600',
+  pink: '#EE7FAC',
+  green: '#008A17',
+  violet: '#6A4CE2',
+  red: '#EC4647',
+};
+
+const darkLabels: Record<LabelColor, string> = {
+  blue: '#338CED',
+  orange: '#E76624',
+  aqua: '#00A888',
+  yellow: '#D28E05',
+  pink: '#E24D8B',
+  green: '#0AAC23',
+  violet: '#9887EF',
+  red: '#EB6263',
+};
+
+export function useLabelPalette(): Record<LabelColor, string> {
+  return useColorScheme() === 'dark' ? darkLabels : lightLabels;
 }

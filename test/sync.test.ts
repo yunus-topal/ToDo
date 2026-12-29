@@ -2,7 +2,12 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { Repository, type LogRecord, type TaskRecord } from '../src/data/repository';
+import {
+  Repository,
+  type LabelRecord,
+  type LogRecord,
+  type TaskRecord,
+} from '../src/data/repository';
 import type { Task } from '../src/domain/tasks';
 import { sync, type Page, type SyncBackend } from '../src/sync/sync';
 
@@ -10,6 +15,7 @@ const task: Task = {
   id: 't1',
   title: 'Read',
   unit: 'minutes',
+  labels: ['Evening', 'Books'],
   versions: [{ from: '2026-01-01', recurrence: { type: 'weekly', days: [2, 5] }, target: 15 }],
   reminderTime: '20:00',
   archivedOn: null,
@@ -17,8 +23,7 @@ const task: Task = {
 
 let clock = 0;
 
-function device(): Repository {
-  const db = new DatabaseSync(':memory:');
+function device(db = new DatabaseSync(':memory:')): Repository {
   return new Repository(
     {
       exec: (sql) => db.exec(sql),
@@ -35,6 +40,7 @@ class FakeServer implements SyncBackend {
   private seq = 0;
   private tasks = new Map<string, { row: TaskRecord; seq: number }>();
   private logs = new Map<string, { row: LogRecord; seq: number }>();
+  private labels = new Map<string, { row: LabelRecord; seq: number }>();
   beforePushReturns = () => {};
 
   private page<T>(table: Map<string, { row: T; seq: number }>, cursor: number): Page<T> {
@@ -55,6 +61,10 @@ class FakeServer implements SyncBackend {
 
   pullTasks = async (cursor: number) => this.page(this.tasks, cursor);
   pullLogs = async (cursor: number) => this.page(this.logs, cursor);
+  pullLabels = async (cursor: number) => this.page(this.labels, cursor);
+  pushLabels = async (rows: LabelRecord[]) => {
+    rows.forEach((r) => this.store(this.labels, r.name, r));
+  };
   pushTasks = async (rows: TaskRecord[]) => {
     rows.forEach((r) => this.store(this.tasks, r.id, r));
     this.beforePushReturns();
@@ -89,6 +99,32 @@ describe('sync', () => {
     expect(phone.dirtyLogs()).toEqual([]);
   });
 
+  it('adds labels to a database from an older version and fetches missed ones', async () => {
+    phone.saveTask(task);
+    await sync(phone, server);
+    const old = new DatabaseSync(':memory:');
+    old.exec(`
+      CREATE TABLE tasks (
+        id TEXT PRIMARY KEY, title TEXT NOT NULL, unit TEXT NOT NULL, versions TEXT NOT NULL,
+        reminder_time TEXT, archived_on TEXT, deleted INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL, dirty INTEGER NOT NULL
+      );
+      CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      INSERT INTO meta VALUES ('tasksCursor', '1');
+      INSERT INTO tasks VALUES ('t1', 'Read', 'minutes', '[]', NULL, NULL, 0, 1000, 0);
+      INSERT INTO tasks VALUES ('t2', 'Mine', '', '[]', NULL, NULL, 0, 1000, 1);
+    `);
+    const upgraded = device(old);
+    expect(upgraded.tasks().map((t) => t.labels)).toEqual([[], []]);
+    await sync(upgraded, server);
+    expect(upgraded.tasks().map((t) => [t.title, t.labels])).toEqual([
+      ['Mine', []],
+      ['Read', ['Evening', 'Books']],
+    ]);
+    // Opening it again changes nothing.
+    expect(device(old).tasks()).toHaveLength(2);
+  });
+
   it('keeps the newest edit whichever device syncs first', async () => {
     phone.saveTask(task);
     await sync(phone, server);
@@ -114,6 +150,22 @@ describe('sync', () => {
     await sync(phone, server);
     await sync(tablet, server);
     expect(amounts(phone)).toEqual(amounts(tablet));
+  });
+
+  it('copies label colors, and the newest pick wins', async () => {
+    phone.setLabelColor('Books', 'red');
+    phone.setLabelColor('Evening', 'blue');
+    await sync(phone, server);
+    clock = 2000;
+    tablet.setLabelColor('Books', 'green');
+    await sync(tablet, server);
+    await sync(phone, server);
+    const colors = { Books: 'green', Evening: 'blue' };
+    expect(Object.fromEntries(phone.labelColors())).toEqual(colors);
+    expect(Object.fromEntries(tablet.labelColors())).toEqual(colors);
+    expect(phone.dirtyLabels()).toEqual([]);
+    phone.clear();
+    expect(phone.labelColors().size).toBe(0);
   });
 
   it('removes deleted tasks everywhere', async () => {

@@ -13,17 +13,26 @@ import {
 } from '../../domain/recurrence';
 import {
   currentVersion,
-  pastPeriods,
   percent,
   progressText,
   type Task,
   type TaskDraft,
 } from '../../domain/tasks';
+import { addLabel, allLabels, colorOf, type LabelColor } from '../../domain/labels';
+import { pastPeriods } from '../../domain/progress';
 import { requestReminderPermission } from '../../reminders/notifications';
-import { createTask, deleteTask, editTask, setArchived, useAppState } from '../../state/store';
+import {
+  createTask,
+  deleteTask,
+  editTask,
+  setArchived,
+  setLabelColors,
+  useAppState,
+} from '../../state/store';
 import { Button, Chip, Field, Input, Row } from '../../ui/controls';
 import { formatAmount, parseAmount } from '../../domain/numbers';
-import { useTheme } from '../../ui/theme';
+import { ColorPicker } from '../../ui/labels';
+import { useLabelPalette, useTheme } from '../../ui/theme';
 import { pickDay, pickTime } from '../../ui/pickers';
 
 const DAY_RULES: { type: DayRule['type']; label: string }[] = [
@@ -50,7 +59,7 @@ export default function TaskScreen() {
   const { tasks, today } = useAppState();
   const task = tasks.find((t) => t.id === id);
   if (!task && id !== 'new') return null;
-  return <TaskForm key={id} task={task} today={today} />;
+  return <TaskForm key={id} task={task} today={today} knownLabels={allLabels(tasks)} />;
 }
 
 function parseCount(text: string, max: number): number | null {
@@ -58,16 +67,22 @@ function parseCount(text: string, max: number): number | null {
   return n >= 1 && n <= max ? n : null;
 }
 
-function toggle(list: number[], value: number): number[] {
+function toggle<T>(list: T[], value: T): T[] {
   return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
 }
 
-function TaskForm({ task, today }: { task: Task | undefined; today: Day }) {
+function TaskForm(props: { task: Task | undefined; today: Day; knownLabels: string[] }) {
+  const { task, today, knownLabels } = props;
+  const { labelColors } = useAppState();
+  const palette = useLabelPalette();
   const insets = useSafeAreaInsets();
   const version = task && currentVersion(task);
   const rule = version?.recurrence;
 
   const [title, setTitle] = useState(task?.title ?? '');
+  const [labels, setLabels] = useState(task?.labels ?? []);
+  const [colors, setColors] = useState<Record<string, LabelColor>>({});
+  const [newLabel, setNewLabel] = useState('');
   const [measured, setMeasured] = useState(version ? version.target !== null : false);
   const [target, setTarget] = useState(version?.target ? formatAmount(version.target) : '');
   const [unit, setUnit] = useState(task?.unit ?? '');
@@ -77,7 +92,7 @@ function TaskForm({ task, today }: { task: Task | undefined; today: Day }) {
     rule?.type === 'period' ? String(rule.every) : '1',
   );
   const [type, setType] = useState<DayRule['type']>(
-    rule && rule.type !== 'period' ? rule.type : 'interval',
+    rule && rule.type !== 'period' && rule.type !== 'never' ? rule.type : 'interval',
   );
   const [every, setEvery] = useState(rule?.type === 'interval' ? String(rule.every) : '1');
   const [weekdays, setWeekdays] = useState(rule?.type === 'weekly' ? rule.days : [weekday(today)]);
@@ -125,6 +140,8 @@ function TaskForm({ task, today }: { task: Task | undefined; today: Day }) {
     return {
       title: title.trim(),
       unit: isMeasured ? unit.trim() : '',
+      // Includes a label that was typed but not added yet.
+      labels: addLabel(labels, newLabel, knownLabels),
       recurrence,
       target: amount,
       reminderTime,
@@ -138,9 +155,15 @@ function TaskForm({ task, today }: { task: Task | undefined; today: Day }) {
 
   function save() {
     if (!draft) return;
+    setLabelColors(colors);
     if (task) editTask(task, draft);
     else createTask(draft);
     router.back();
+  }
+
+  function saveLabel() {
+    setLabels(addLabel(labels, newLabel, knownLabels));
+    setNewLabel('');
   }
 
   function chooseReminder() {
@@ -189,6 +212,46 @@ function TaskForm({ task, today }: { task: Task | undefined; today: Day }) {
             value={title}
             onChangeText={setTitle}
           />
+        </Field>
+
+        <Field
+          label="Labels"
+          hint={labels.length > 0 ? 'A color applies to every task with that label.' : undefined}
+        >
+          {knownLabels.length + labels.length > 0 ? (
+            <Row>
+              {[...new Set([...knownLabels, ...labels])].map((label) => (
+                <Chip
+                  key={label}
+                  label={label}
+                  dot={palette[colors[label] ?? colorOf(label, labelColors)]}
+                  selected={labels.includes(label)}
+                  onPress={() => setLabels(toggle(labels, label))}
+                />
+              ))}
+            </Row>
+          ) : null}
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Input
+              accessibilityLabel="New label"
+              maxLength={30}
+              placeholder="New label, such as Health"
+              style={{ flex: 1 }}
+              submitBehavior="submit"
+              value={newLabel}
+              onChangeText={setNewLabel}
+              onSubmitEditing={saveLabel}
+            />
+            <Button label="Add" disabled={newLabel.trim() === ''} onPress={saveLabel} />
+          </View>
+          {labels.map((label) => (
+            <ColorPicker
+              key={label}
+              label={label}
+              color={colors[label] ?? colorOf(label, labelColors)}
+              onPick={(color) => setColors({ ...colors, [label]: color })}
+            />
+          ))}
         </Field>
 
         <Field

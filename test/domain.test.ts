@@ -4,18 +4,20 @@ import { addDays, daysInMonth, type Day } from '../src/domain/dates';
 import {
   describe as describeRule,
   matches,
+  ruleLetter,
   periodAt,
   type DayRule,
   type PeriodRule,
   type Recurrence,
 } from '../src/domain/recurrence';
+import { addLabel, allLabels, colorOf, withLabels } from '../src/domain/labels';
+import { pastPeriods } from '../src/domain/progress';
 import {
   averageCompletion,
   completion,
   editVersions,
   isDue,
   newVersions,
-  pastPeriods,
   percent,
   tasksFor,
   upcomingReminders,
@@ -33,6 +35,7 @@ function task(patch: Partial<Task> = {}, recurrence: Recurrence = daily('2026-01
     id: 'a',
     title: 'Read',
     unit: 'minutes',
+    labels: [],
     versions: [{ from: '2026-01-01', recurrence, target: 15 }],
     reminderTime: null,
     archivedOn: null,
@@ -44,6 +47,7 @@ const daily = (anchor: Day): Recurrence => ({ type: 'interval', every: 1, anchor
 const draft = (patch: Partial<TaskDraft>): TaskDraft => ({
   title: 'Read',
   unit: 'minutes',
+  labels: [],
   recurrence: daily('2026-01-01'),
   target: 15,
   reminderTime: null,
@@ -91,6 +95,18 @@ describe('recurrence', () => {
       'Monthly on the 3rd, 11th, 22nd',
     );
   });
+});
+
+describe('rule letters', () => {
+  it.each<[string, Recurrence]>([
+    ['D', daily('2026-01-01')],
+    ['3D', { type: 'interval', every: 3, anchor: '2026-01-01' }],
+    ['W', { type: 'weekly', days: [1, 4] }],
+    ['M', { type: 'monthly', days: [1] }],
+    ['2W', { type: 'period', unit: 'week', every: 2, anchor: '2026-01-01' }],
+    ['M', { type: 'period', unit: 'month', every: 1, anchor: '2026-01-01' }],
+    ['', { type: 'once', date: '2026-01-01' }],
+  ])('shows %s', (letter, rule) => expect(ruleLetter(rule)).toBe(letter));
 });
 
 describe('completion', () => {
@@ -286,5 +302,35 @@ describe('period tasks', () => {
     expect(
       remind((_id, d) => (d === '2026-12-23' ? 4 : 0), '2026-12-24').map((r) => r.day),
     ).toEqual(['2026-12-28']);
+  });
+});
+
+describe('labels', () => {
+  const tasks = [
+    task({ id: 'a', labels: ['Health', 'Morning'] }),
+    task({ id: 'b', labels: ['Books'] }),
+    task({ id: 'c' }),
+  ];
+  const ids = (chosen: string[]) => withLabels(tasks, chosen).map((t) => t.id);
+
+  it('filters by any of the chosen labels', () => {
+    expect(allLabels(tasks)).toEqual(['Books', 'Health', 'Morning']);
+    expect(ids([])).toEqual(['a', 'b', 'c']);
+    expect(ids(['Morning'])).toEqual(['a']);
+    expect(ids(['Morning', 'Books'])).toEqual(['a', 'b']);
+  });
+
+  it('gives every label a color until one is picked', () => {
+    expect(colorOf('Health', new Map())).toBe(colorOf('Health', new Map([['Books', 'red']])));
+    expect(colorOf('Health', new Map([['Health', 'red']]))).toBe('red');
+    // A color from a newer version of the app.
+    expect(colorOf('Health', new Map([['Health', 'teal']]))).toBe(colorOf('Health', new Map()));
+  });
+
+  it('reuses a known label that differs only in capitals or spaces', () => {
+    expect(addLabel([], '  health ', ['Health'])).toEqual(['Health']);
+    expect(addLabel(['Health'], 'HEALTH', [])).toEqual(['Health']);
+    expect(addLabel([], 'Deep  work', [])).toEqual(['Deep work']);
+    expect(addLabel(['Health'], '  ', [])).toEqual(['Health']);
   });
 });

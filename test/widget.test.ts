@@ -37,7 +37,7 @@ const { repository } = await import('../src/data/database');
 const { handleWidget } = await import('../src/widget/handler');
 const { TAP_TASK } = await import('../src/widget/TodayWidget');
 
-const base = { unit: '', reminderTime: '23:59', archivedOn: null };
+const base = { unit: '', labels: [], reminderTime: '23:59', archivedOn: null };
 const gym: Task = {
   ...base,
   id: 'gym',

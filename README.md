@@ -43,4 +43,26 @@ Amounts are always stored on the day they were logged. A period's result is the 
 
 A task keeps a list of versions, each with a rule, a target and the day it starts. Editing adds a version from today, or from the start of the current period for a period task. Earlier results keep the rule and target they had.
 
+## Progress
+
+The progress screen covers a range of days and shows an average, how many results were reached or missed, and a chart for each task. The rules are in `src/domain/progress.ts`:
+
+- A missed day or period counts as 0%.
+- Today and the current period only count once their target is reached. Until then they are shown as still open.
+- A period belongs to the range that holds its last day.
+- The overall average counts every task equally. All one-off tasks together count as one.
+- Time a task spent archived doesn't count, and neither does a period cut short by archiving or an edit, unless its target was reached.
+
+## Labels
+
+A task can have any number of labels, chosen in the task editor. A label exists as long as a task uses it. Today, All tasks and Progress can be filtered by one or more labels, which shows tasks that have any of them.
+
+A label has one color everywhere. Until you pick one in the task editor, the color follows from the label's name.
+
+## Today screen
+
+Each task is one line. The ring shows how much is done, with a letter on the right for how often the task repeats: D, W or M, or for example 2W for every two weeks. Tapping the ring of a period task adds 1. Tapping anywhere else ticks a yes or no task, or opens the sheet to log an amount.
+
+## Reminders
+
 Reminders are scheduled for the next 60 days (200 at most) and topped up whenever the app opens. A period task reminds you daily until its target is reached, except on days that already have something logged. The app asks Android for exact alarms, because without them a reminder can arrive up to an hour late. Google Play only allows that permission for some kinds of app, so check its rules before publishing there.

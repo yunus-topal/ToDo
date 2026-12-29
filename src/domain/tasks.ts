@@ -17,6 +17,7 @@ export type Task = {
   id: string;
   title: string;
   unit: string;
+  labels: string[];
   /** Oldest first, never empty. */
   versions: TaskVersion[];
   /** HH:MM, or null for no reminder. */
@@ -28,6 +29,7 @@ export type Task = {
 export type TaskDraft = {
   title: string;
   unit: string;
+  labels: string[];
   recurrence: Recurrence;
   target: number | null;
   reminderTime: string | null;
@@ -129,6 +131,24 @@ export function editVersions(task: Task, draft: TaskDraft, today: Day): TaskVers
   return [...task.versions.filter((v) => v.from < from), { from, recurrence, target }];
 }
 
+/**
+ * Adds a gap from the day a task was archived until it is restored, so that the days in between
+ * don't count as missed.
+ */
+export function restoredVersions(task: Task, today: Day): TaskVersion[] {
+  const { archivedOn, versions } = task;
+  const { recurrence, target } = currentVersion(task);
+  if (archivedOn === null || recurrence.type === 'once') return versions;
+  const from = recurrence.type === 'period' ? periodAt(recurrence, today).start : today;
+  // Restored on the same day or in the same period, or archived before it began: nothing to skip.
+  if (from <= archivedOn || currentVersion(task).from >= archivedOn) return versions;
+  return [
+    ...versions,
+    { from: archivedOn, recurrence: { type: 'never' }, target },
+    { from, recurrence, target },
+  ];
+}
+
 /** Tasks to show for a day. Today also carries one-off tasks that were never finished. */
 export function tasksFor(tasks: Task[], day: Day, today: Day, amountOf: AmountLookup): DueTask[] {
   const due: DueTask[] = [];
@@ -152,27 +172,6 @@ export function averageCompletion(items: DueTask[]): number | null {
   const daily = items.filter((i) => i.period === null);
   if (daily.length === 0) return null;
   return daily.reduce((sum, i) => sum + i.ratio, 0) / daily.length;
-}
-
-export type PeriodResult = Period & { target: number | null; amount: number; ratio: number };
-
-/** Results of the periods before the current one, newest first. */
-export function pastPeriods(
-  task: Task,
-  today: Day,
-  amountOf: AmountLookup,
-  limit = 12,
-): PeriodResult[] {
-  const results: PeriodResult[] = [];
-  let day = today;
-  while (results.length <= limit) {
-    const version = versionOn(task, day);
-    if (version?.recurrence.type !== 'period') break;
-    const { period, target, amount, ratio } = itemOn(task, day, version, amountOf);
-    results.push({ ...period!, target, amount, ratio });
-    day = addDays(period!.start, -1);
-  }
-  return results.filter((r) => r.end < today).slice(0, limit);
 }
 
 export type Reminder = { task: Task; day: Day; time: string; body: string };

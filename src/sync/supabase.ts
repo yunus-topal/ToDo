@@ -2,7 +2,7 @@ import 'expo-sqlite/localStorage/install';
 
 import { createClient } from '@supabase/supabase-js';
 
-import type { LogRecord, TaskRecord } from '../data/repository';
+import type { LabelRecord, LogRecord, TaskRecord } from '../data/repository';
 import type { SyncBackend } from './sync';
 
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
@@ -22,6 +22,7 @@ type TaskRow = {
   id: string;
   title: string;
   unit: string;
+  labels: string[];
   versions: TaskRecord['versions'];
   reminder_time: string | null;
   archived_on: string | null;
@@ -36,6 +37,7 @@ type LogRow = {
   updated_at: number;
   server_seq: number;
 };
+type LabelRow = { name: string; color: string; updated_at: number; server_seq: number };
 
 export function supabaseBackend(client: NonNullable<typeof supabase>): SyncBackend {
   async function pull<T extends { server_seq: number }>(table: string, cursor: number) {
@@ -64,6 +66,7 @@ export function supabaseBackend(client: NonNullable<typeof supabase>): SyncBacke
           id: r.id,
           title: r.title,
           unit: r.unit,
+          labels: r.labels,
           versions: r.versions,
           reminderTime: r.reminder_time,
           archivedOn: r.archived_on,
@@ -84,6 +87,13 @@ export function supabaseBackend(client: NonNullable<typeof supabase>): SyncBacke
         })),
       };
     },
+    async pullLabels(cursor) {
+      const page = await pull<LabelRow>('labels', cursor);
+      return {
+        cursor: page.cursor,
+        rows: page.rows.map((r) => ({ name: r.name, color: r.color, updatedAt: r.updated_at })),
+      };
+    },
     pushTasks: (rows: TaskRecord[]) =>
       push(
         'tasks',
@@ -91,6 +101,7 @@ export function supabaseBackend(client: NonNullable<typeof supabase>): SyncBacke
           id: t.id,
           title: t.title,
           unit: t.unit,
+          labels: t.labels,
           versions: t.versions,
           reminder_time: t.reminderTime,
           archived_on: t.archivedOn,
@@ -109,6 +120,12 @@ export function supabaseBackend(client: NonNullable<typeof supabase>): SyncBacke
           updated_at: l.updatedAt,
         })),
         'task_id,day',
+      ),
+    pushLabels: (rows: LabelRecord[]) =>
+      push(
+        'labels',
+        rows.map((l) => ({ name: l.name, color: l.color, updated_at: l.updatedAt })),
+        'user_id,name',
       ),
   };
 }
