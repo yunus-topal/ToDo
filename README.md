@@ -4,7 +4,16 @@ An Android app for repeating tasks, where each task can have a completion rate i
 
 ## Install it on your phone
 
-Every push builds the app. Open the latest **Android app** run under **Actions**, download `todo-app`, unzip it and open `app-release.apk` on your phone. Installing a newer build keeps your tasks.
+Open the latest [release](https://github.com/yunus-topal/ToDo/releases/latest) on your phone, download the APK and open it. Installing a newer version keeps your tasks.
+
+Every push also builds the app. To try a change before it is released, open its **Android app** run under **Actions**, download `todo-app`, unzip it and open `app-release.apk`.
+
+## Make a release
+
+1. Raise `version` and `versionCode` in `app.json` and merge that to `main`. Android refuses to install a lower `versionCode` over a higher one.
+2. Under **Actions**, choose **Release**, then **Run workflow** on `main`.
+
+It runs the tests, builds the app, and publishes a release named after the version with the APK attached. GitHub only shows the button when `main` is the default branch.
 
 ## Work on it
 
