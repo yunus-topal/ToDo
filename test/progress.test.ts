@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { addDays, type Day } from '../src/domain/dates';
-import { chartBars, progressIn, resultsIn } from '../src/domain/progress';
+import { barLabel, chartBars, progressIn, resultsIn } from '../src/domain/progress';
 import type { Recurrence } from '../src/domain/recurrence';
 import { restoredVersions, tasksFor, type Task } from '../src/domain/tasks';
 
@@ -184,6 +184,9 @@ describe('overview', () => {
     const weeks = chart(90);
     expect(weeks.size).toBe('week');
     expect(weeks.bars[1]).toMatchObject({ start: '2026-12-07', end: '2026-12-13', ratio: 1 });
-    expect(chart(365)).toMatchObject({ size: 'month', bars: { length: 12 } });
+    expect(barLabel(weeks.bars[1])).toBe('7 Dec to 13 Dec');
+    const months = chart(365);
+    expect(months).toMatchObject({ size: 'month', bars: { length: 12 } });
+    expect(barLabel(months.bars[0])).toBe('Dec 2026');
   });
 });

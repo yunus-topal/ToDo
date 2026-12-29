@@ -80,3 +80,12 @@ export function formatRange(start: Day, end: Day): string {
     });
   return start === end ? short(start) : `${short(start)} to ${short(end)}`;
 }
+
+/** Such as "Dec 2026". */
+export function formatMonth(day: Day): string {
+  return new Date(toUtc(day)).toLocaleDateString('en-GB', {
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}

@@ -1,4 +1,4 @@
-import { addDays, firstOfMonth, formatRange, mondayOf, type Day } from './dates';
+import { addDays, firstOfMonth, formatMonth, formatRange, mondayOf, type Day } from './dates';
 import { matches, periodAt, type Period } from './recurrence';
 import {
   completion,
@@ -187,4 +187,9 @@ function groupBars(results: Result[], blockOf: (result: Result) => Period): Bar[
   return [...bars.values()].map((b) => ({ ...b, ratio: mean(b.results.map((r) => r.ratio)) }));
 }
 
-export const barLabel = (bar: Bar) => formatRange(bar.start, bar.end);
+/** A whole month is "Dec 2026", because a chart of a year can show the same month twice. */
+export function barLabel({ start, end }: Bar): string {
+  return start === firstOfMonth(start) && end === addDays(firstOfMonth(start, 1), -1)
+    ? formatMonth(start)
+    : formatRange(start, end);
+}

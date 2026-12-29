@@ -100,6 +100,12 @@ const earlier = (a: Day, b: Day) => (a < b ? a : b);
 /** With the year, because a custom range can go back further than one. */
 const dayText = (day: Day) => `${formatRange(day, day)} ${day.slice(0, 4)}`;
 
+function rangeText({ start, end }: Period): string {
+  return start.slice(0, 4) === end.slice(0, 4)
+    ? formatRange(start, end)
+    : `${dayText(start)} to ${dayText(end)}`;
+}
+
 function Total({ total, range }: { total: Summary; range: Period }) {
   const theme = useTheme();
   return (
@@ -108,7 +114,7 @@ function Total({ total, range }: { total: Summary; range: Period }) {
         {percent(total.average)}
       </Text>
       <Text style={{ color: theme.text, fontSize: 16 }}>
-        average completion, {formatRange(range.start, range.end)}
+        average completion, {rangeText(range)}
       </Text>
       <Text style={{ color: theme.muted, fontSize: 15, marginTop: 4 }}>
         {countsText(total)}. Every task counts equally.
