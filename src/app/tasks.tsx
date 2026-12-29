@@ -6,6 +6,7 @@ import { describe } from '../domain/recurrence';
 import { currentVersion, type Task } from '../domain/tasks';
 import { useAppState } from '../state/store';
 import { LabelFilter, useLabelFilter } from '../ui/LabelFilter';
+import { LabelPills } from '../ui/labels';
 import { useTheme } from '../ui/theme';
 
 export default function TasksScreen() {
@@ -66,7 +67,7 @@ function TaskRow({ task }: { task: Task }) {
       onPress={() => router.push({ pathname: '/task/[id]', params: { id: task.id } })}
       style={({ pressed }) => ({
         padding: 16,
-        gap: 2,
+        gap: 4,
         borderRadius: 16,
         borderWidth: 1,
         borderColor: theme.border,
@@ -76,9 +77,7 @@ function TaskRow({ task }: { task: Task }) {
     >
       <Text style={{ color: theme.text, fontSize: 17, fontWeight: '600' }}>{task.title}</Text>
       <Text style={{ color: theme.muted, fontSize: 14 }}>{details.join(' · ')}</Text>
-      {task.labels.length > 0 ? (
-        <Text style={{ color: theme.muted, fontSize: 14 }}>{task.labels.join(', ')}</Text>
-      ) : null}
+      <LabelPills labels={task.labels} />
     </Pressable>
   );
 }

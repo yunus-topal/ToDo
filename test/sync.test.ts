@@ -2,7 +2,12 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { Repository, type LogRecord, type TaskRecord } from '../src/data/repository';
+import {
+  Repository,
+  type LabelRecord,
+  type LogRecord,
+  type TaskRecord,
+} from '../src/data/repository';
 import type { Task } from '../src/domain/tasks';
 import { sync, type Page, type SyncBackend } from '../src/sync/sync';
 
@@ -35,6 +40,7 @@ class FakeServer implements SyncBackend {
   private seq = 0;
   private tasks = new Map<string, { row: TaskRecord; seq: number }>();
   private logs = new Map<string, { row: LogRecord; seq: number }>();
+  private labels = new Map<string, { row: LabelRecord; seq: number }>();
   beforePushReturns = () => {};
 
   private page<T>(table: Map<string, { row: T; seq: number }>, cursor: number): Page<T> {
@@ -55,6 +61,10 @@ class FakeServer implements SyncBackend {
 
   pullTasks = async (cursor: number) => this.page(this.tasks, cursor);
   pullLogs = async (cursor: number) => this.page(this.logs, cursor);
+  pullLabels = async (cursor: number) => this.page(this.labels, cursor);
+  pushLabels = async (rows: LabelRecord[]) => {
+    rows.forEach((r) => this.store(this.labels, r.name, r));
+  };
   pushTasks = async (rows: TaskRecord[]) => {
     rows.forEach((r) => this.store(this.tasks, r.id, r));
     this.beforePushReturns();
@@ -140,6 +150,22 @@ describe('sync', () => {
     await sync(phone, server);
     await sync(tablet, server);
     expect(amounts(phone)).toEqual(amounts(tablet));
+  });
+
+  it('copies label colors, and the newest pick wins', async () => {
+    phone.setLabelColor('Books', 'red');
+    phone.setLabelColor('Evening', 'blue');
+    await sync(phone, server);
+    clock = 2000;
+    tablet.setLabelColor('Books', 'green');
+    await sync(tablet, server);
+    await sync(phone, server);
+    const colors = { Books: 'green', Evening: 'blue' };
+    expect(Object.fromEntries(phone.labelColors())).toEqual(colors);
+    expect(Object.fromEntries(tablet.labelColors())).toEqual(colors);
+    expect(phone.dirtyLabels()).toEqual([]);
+    phone.clear();
+    expect(phone.labelColors().size).toBe(0);
   });
 
   it('removes deleted tasks everywhere', async () => {

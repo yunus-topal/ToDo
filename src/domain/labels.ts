@@ -20,3 +20,27 @@ export function addLabel(labels: string[], text: string, known: string[]): strin
   const label = labels.find(same) ?? known.find(same) ?? typed;
   return labels.includes(label) ? labels : [...labels, label];
 }
+
+export const LABEL_COLORS = [
+  'blue',
+  'orange',
+  'aqua',
+  'yellow',
+  'pink',
+  'green',
+  'violet',
+  'red',
+] as const;
+export type LabelColor = (typeof LABEL_COLORS)[number];
+
+/** Colors that were picked, by label. */
+export type LabelColors = ReadonlyMap<string, string>;
+
+/** The picked color. Otherwise one that follows from the name, so every device shows the same. */
+export function colorOf(label: string, picked: LabelColors): LabelColor {
+  const color = LABEL_COLORS.find((c) => c === picked.get(label));
+  if (color) return color;
+  let sum = 0;
+  for (const char of label) sum += char.codePointAt(0)!;
+  return LABEL_COLORS[sum % LABEL_COLORS.length];
+}

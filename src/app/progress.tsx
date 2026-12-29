@@ -19,6 +19,7 @@ import { useAppState } from '../state/store';
 import { BarChart } from '../ui/BarChart';
 import { Chip, Row } from '../ui/controls';
 import { LabelFilter, useLabelFilter } from '../ui/LabelFilter';
+import { LabelDots } from '../ui/labels';
 import { pickDay } from '../ui/pickers';
 import { useTheme } from '../ui/theme';
 
@@ -141,7 +142,12 @@ function TaskCard({ item, today }: { item: TaskProgress; today: Day }) {
       }}
     >
       <View style={{ flexDirection: 'row', gap: 12 }}>
-        <Text style={{ flex: 1, color: theme.text, fontSize: 17, fontWeight: '600' }}>{title}</Text>
+        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Text style={{ flexShrink: 1, color: theme.text, fontSize: 17, fontWeight: '600' }}>
+            {title}
+          </Text>
+          <LabelDots labels={task?.labels ?? []} />
+        </View>
         {summary ? (
           <Text style={{ color: theme.text, fontSize: 17, fontWeight: '700' }}>
             {percent(summary.average)}

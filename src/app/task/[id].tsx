@@ -18,13 +18,21 @@ import {
   type Task,
   type TaskDraft,
 } from '../../domain/tasks';
-import { addLabel, allLabels } from '../../domain/labels';
+import { addLabel, allLabels, colorOf, type LabelColor } from '../../domain/labels';
 import { pastPeriods } from '../../domain/progress';
 import { requestReminderPermission } from '../../reminders/notifications';
-import { createTask, deleteTask, editTask, setArchived, useAppState } from '../../state/store';
+import {
+  createTask,
+  deleteTask,
+  editTask,
+  setArchived,
+  setLabelColors,
+  useAppState,
+} from '../../state/store';
 import { Button, Chip, Field, Input, Row } from '../../ui/controls';
 import { formatAmount, parseAmount } from '../../domain/numbers';
-import { useTheme } from '../../ui/theme';
+import { ColorPicker } from '../../ui/labels';
+import { useLabelPalette, useTheme } from '../../ui/theme';
 import { pickDay, pickTime } from '../../ui/pickers';
 
 const DAY_RULES: { type: DayRule['type']; label: string }[] = [
@@ -65,12 +73,15 @@ function toggle<T>(list: T[], value: T): T[] {
 
 function TaskForm(props: { task: Task | undefined; today: Day; knownLabels: string[] }) {
   const { task, today, knownLabels } = props;
+  const { labelColors } = useAppState();
+  const palette = useLabelPalette();
   const insets = useSafeAreaInsets();
   const version = task && currentVersion(task);
   const rule = version?.recurrence;
 
   const [title, setTitle] = useState(task?.title ?? '');
   const [labels, setLabels] = useState(task?.labels ?? []);
+  const [colors, setColors] = useState<Record<string, LabelColor>>({});
   const [newLabel, setNewLabel] = useState('');
   const [measured, setMeasured] = useState(version ? version.target !== null : false);
   const [target, setTarget] = useState(version?.target ? formatAmount(version.target) : '');
@@ -144,6 +155,7 @@ function TaskForm(props: { task: Task | undefined; today: Day; knownLabels: stri
 
   function save() {
     if (!draft) return;
+    setLabelColors(colors);
     if (task) editTask(task, draft);
     else createTask(draft);
     router.back();
@@ -202,13 +214,17 @@ function TaskForm(props: { task: Task | undefined; today: Day; knownLabels: stri
           />
         </Field>
 
-        <Field label="Labels">
+        <Field
+          label="Labels"
+          hint={labels.length > 0 ? 'A color applies to every task with that label.' : undefined}
+        >
           {knownLabels.length + labels.length > 0 ? (
             <Row>
               {[...new Set([...knownLabels, ...labels])].map((label) => (
                 <Chip
                   key={label}
                   label={label}
+                  dot={palette[colors[label] ?? colorOf(label, labelColors)]}
                   selected={labels.includes(label)}
                   onPress={() => setLabels(toggle(labels, label))}
                 />
@@ -228,6 +244,14 @@ function TaskForm(props: { task: Task | undefined; today: Day; knownLabels: stri
             />
             <Button label="Add" disabled={newLabel.trim() === ''} onPress={saveLabel} />
           </View>
+          {labels.map((label) => (
+            <ColorPicker
+              key={label}
+              label={label}
+              color={colors[label] ?? colorOf(label, labelColors)}
+              onPick={(color) => setColors({ ...colors, [label]: color })}
+            />
+          ))}
         </Field>
 
         <Field

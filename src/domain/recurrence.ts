@@ -80,6 +80,24 @@ export function ordinal(n: number): string {
   return `${n}${['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
 }
 
+/** Such as "D", "W" or "2W". Empty for a task that doesn't repeat. */
+export function ruleLetter(rule: Recurrence): string {
+  const count = (n: number) => (n === 1 ? '' : String(n));
+  switch (rule.type) {
+    case 'never':
+    case 'once':
+      return '';
+    case 'period':
+      return count(rule.every) + { day: 'D', week: 'W', month: 'M' }[rule.unit];
+    case 'interval':
+      return `${count(rule.every)}D`;
+    case 'weekly':
+      return rule.days.length === 7 ? 'D' : 'W';
+    case 'monthly':
+      return 'M';
+  }
+}
+
 export function describe(rule: Recurrence): string {
   switch (rule.type) {
     case 'never':

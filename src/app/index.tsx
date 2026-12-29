@@ -9,7 +9,7 @@ import { averageCompletion, percent, tasksFor, type DueTask } from '../domain/ta
 import { tapTask, useAppState } from '../state/store';
 import { Button, Chip, Row } from '../ui/controls';
 import { DueTaskRow } from '../ui/DueTaskRow';
-import { LabelFilter, useLabelFilter } from '../ui/LabelFilter';
+import { FilterBar, LabelChips, useLabelFilter } from '../ui/LabelFilter';
 import { LogSheet } from '../ui/LogSheet';
 import { useTheme } from '../ui/theme';
 
@@ -79,7 +79,6 @@ export default function TodayScreen() {
     <DueTaskRow
       key={item.task.id}
       item={item}
-      today={today}
       onPress={() => press(item)}
       onAddOne={() => tapTask(item)}
     />
@@ -87,8 +86,8 @@ export default function TodayScreen() {
 
   return (
     <View style={{ flex: 1, paddingTop: insets.top }}>
-      <ScrollView contentContainerStyle={{ padding: 20, gap: 12 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+      <ScrollView contentContainerStyle={{ padding: 20, gap: 8 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <View style={{ flex: 1 }}>
             <Text style={{ color: theme.text, fontSize: 30, fontWeight: '800' }}>
               {day === today ? 'Today' : formatDay(day)}
@@ -103,19 +102,20 @@ export default function TodayScreen() {
             <Chip label="Back to today" onPress={() => setChosenDay(null)} />
           </Row>
         ) : null}
-        {items.length > 0 ? (
-          <Row>
+        {tasks.length > 0 ? (
+          <FilterBar>
             {FILTERS.map(({ value, label }) => (
               <Chip
                 key={value}
+                compact
                 label={label}
                 selected={filter === value}
                 onPress={() => setFilter(value)}
               />
             ))}
-          </Row>
+            <LabelChips {...choice} />
+          </FilterBar>
         ) : null}
-        <LabelFilter {...choice} />
         {daily.length > 0 ? (
           <Heading>{day === today ? 'Due today' : 'Due this day'}</Heading>
         ) : null}
@@ -163,7 +163,7 @@ export default function TodayScreen() {
 function Heading({ children }: { children: ReactNode }) {
   const theme = useTheme();
   return (
-    <Text style={{ color: theme.text, fontSize: 17, fontWeight: '700', marginTop: 8 }}>
+    <Text style={{ color: theme.muted, fontSize: 14, fontWeight: '600', marginTop: 4 }}>
       {children}
     </Text>
   );

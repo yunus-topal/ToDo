@@ -57,6 +57,12 @@ The progress screen covers a range of days and shows an average, how many result
 
 A task can have any number of labels, chosen in the task editor. A label exists as long as a task uses it. Today, All tasks and Progress can be filtered by one or more labels, which shows tasks that have any of them.
 
+A label has one color everywhere. Until you pick one in the task editor, the color follows from the label's name.
+
+## Today screen
+
+Each task is one line. The ring shows how much is done, with a letter on the right for how often the task repeats: D, W or M, or for example 2W for every two weeks. Tapping the ring of a period task adds 1. Tapping anywhere else ticks a yes or no task, or opens the sheet to log an amount.
+
 ## Reminders
 
 Reminders are scheduled for the next 60 days (200 at most) and topped up whenever the app opens. A period task reminds you daily until its target is reached, except on days that already have something logged. The app asks Android for exact alarms, because without them a reminder can arrive up to an hour late. Google Play only allows that permission for some kinds of app, so check its rules before publishing there.

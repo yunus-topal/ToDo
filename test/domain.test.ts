@@ -4,12 +4,13 @@ import { addDays, daysInMonth, type Day } from '../src/domain/dates';
 import {
   describe as describeRule,
   matches,
+  ruleLetter,
   periodAt,
   type DayRule,
   type PeriodRule,
   type Recurrence,
 } from '../src/domain/recurrence';
-import { addLabel, allLabels, withLabels } from '../src/domain/labels';
+import { addLabel, allLabels, colorOf, withLabels } from '../src/domain/labels';
 import { pastPeriods } from '../src/domain/progress';
 import {
   averageCompletion,
@@ -94,6 +95,18 @@ describe('recurrence', () => {
       'Monthly on the 3rd, 11th, 22nd',
     );
   });
+});
+
+describe('rule letters', () => {
+  it.each<[string, Recurrence]>([
+    ['D', daily('2026-01-01')],
+    ['3D', { type: 'interval', every: 3, anchor: '2026-01-01' }],
+    ['W', { type: 'weekly', days: [1, 4] }],
+    ['M', { type: 'monthly', days: [1] }],
+    ['2W', { type: 'period', unit: 'week', every: 2, anchor: '2026-01-01' }],
+    ['M', { type: 'period', unit: 'month', every: 1, anchor: '2026-01-01' }],
+    ['', { type: 'once', date: '2026-01-01' }],
+  ])('shows %s', (letter, rule) => expect(ruleLetter(rule)).toBe(letter));
 });
 
 describe('completion', () => {
@@ -305,6 +318,13 @@ describe('labels', () => {
     expect(ids([])).toEqual(['a', 'b', 'c']);
     expect(ids(['Morning'])).toEqual(['a']);
     expect(ids(['Morning', 'Books'])).toEqual(['a', 'b']);
+  });
+
+  it('gives every label a color until one is picked', () => {
+    expect(colorOf('Health', new Map())).toBe(colorOf('Health', new Map([['Books', 'red']])));
+    expect(colorOf('Health', new Map([['Health', 'red']]))).toBe('red');
+    // A color from a newer version of the app.
+    expect(colorOf('Health', new Map([['Health', 'teal']]))).toBe(colorOf('Health', new Map()));
   });
 
   it('reuses a known label that differs only in capitals or spaces', () => {
