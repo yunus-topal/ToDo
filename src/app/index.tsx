@@ -9,6 +9,7 @@ import { averageCompletion, percent, tasksFor, type DueTask } from '../domain/ta
 import { tapTask, useAppState } from '../state/store';
 import { Button, Chip, Row } from '../ui/controls';
 import { DueTaskRow } from '../ui/DueTaskRow';
+import { LabelFilter, useLabelFilter } from '../ui/LabelFilter';
 import { LogSheet } from '../ui/LogSheet';
 import { useTheme } from '../ui/theme';
 
@@ -40,7 +41,8 @@ export default function TodayScreen() {
   const [filter, setFilter] = useState<Filter>('all');
 
   const day = chosenDay ?? today;
-  const items = tasksFor(tasks, day, today, amountOf);
+  const { matching, choice } = useLabelFilter(tasks);
+  const items = tasksFor(matching, day, today, amountOf);
   const shown = items.filter((i) => filter === 'all' || i.ratio >= 1 === (filter === 'reached'));
   const daily = shown.filter((i) => i.period === null);
   const ongoing = shown.filter((i) => i.period !== null);
@@ -113,6 +115,7 @@ export default function TodayScreen() {
             ))}
           </Row>
         ) : null}
+        <LabelFilter {...choice} />
         {daily.length > 0 ? (
           <Heading>{day === today ? 'Due today' : 'Due this day'}</Heading>
         ) : null}
@@ -124,7 +127,9 @@ export default function TodayScreen() {
             {tasks.length === 0
               ? 'Add your first task to get started.'
               : items.length === 0
-                ? 'No tasks are due on this day.'
+                ? choice.chosen.length > 0
+                  ? 'No tasks with this label are due on this day.'
+                  : 'No tasks are due on this day.'
                 : filter === 'open'
                   ? 'Everything here has reached its target.'
                   : 'Nothing has reached its target yet.'}
@@ -142,8 +147,8 @@ export default function TodayScreen() {
           borderColor: theme.border,
         }}
       >
-        <Button label="All tasks" onPress={() => router.push('/tasks')} />
-        <Button label="Account" onPress={() => router.push('/account')} />
+        <Button label="Progress" onPress={() => router.push('/progress')} />
+        <Button label="Tasks" onPress={() => router.push('/tasks')} />
         <View style={{ flex: 1 }}>
           <Button kind="primary" label="Add task" onPress={() => router.push('/task/new')} />
         </View>

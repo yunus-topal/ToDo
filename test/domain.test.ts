@@ -9,6 +9,7 @@ import {
   type PeriodRule,
   type Recurrence,
 } from '../src/domain/recurrence';
+import { addLabel, allLabels, withLabels } from '../src/domain/labels';
 import { pastPeriods } from '../src/domain/progress';
 import {
   averageCompletion,
@@ -33,6 +34,7 @@ function task(patch: Partial<Task> = {}, recurrence: Recurrence = daily('2026-01
     id: 'a',
     title: 'Read',
     unit: 'minutes',
+    labels: [],
     versions: [{ from: '2026-01-01', recurrence, target: 15 }],
     reminderTime: null,
     archivedOn: null,
@@ -44,6 +46,7 @@ const daily = (anchor: Day): Recurrence => ({ type: 'interval', every: 1, anchor
 const draft = (patch: Partial<TaskDraft>): TaskDraft => ({
   title: 'Read',
   unit: 'minutes',
+  labels: [],
   recurrence: daily('2026-01-01'),
   target: 15,
   reminderTime: null,
@@ -286,5 +289,28 @@ describe('period tasks', () => {
     expect(
       remind((_id, d) => (d === '2026-12-23' ? 4 : 0), '2026-12-24').map((r) => r.day),
     ).toEqual(['2026-12-28']);
+  });
+});
+
+describe('labels', () => {
+  const tasks = [
+    task({ id: 'a', labels: ['Health', 'Morning'] }),
+    task({ id: 'b', labels: ['Books'] }),
+    task({ id: 'c' }),
+  ];
+  const ids = (chosen: string[]) => withLabels(tasks, chosen).map((t) => t.id);
+
+  it('filters by any of the chosen labels', () => {
+    expect(allLabels(tasks)).toEqual(['Books', 'Health', 'Morning']);
+    expect(ids([])).toEqual(['a', 'b', 'c']);
+    expect(ids(['Morning'])).toEqual(['a']);
+    expect(ids(['Morning', 'Books'])).toEqual(['a', 'b']);
+  });
+
+  it('reuses a known label that differs only in capitals or spaces', () => {
+    expect(addLabel([], '  health ', ['Health'])).toEqual(['Health']);
+    expect(addLabel(['Health'], 'HEALTH', [])).toEqual(['Health']);
+    expect(addLabel([], 'Deep  work', [])).toEqual(['Deep work']);
+    expect(addLabel(['Health'], '  ', [])).toEqual(['Health']);
   });
 });

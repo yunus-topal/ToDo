@@ -13,6 +13,7 @@ function task(recurrence: Recurrence, target: number | null, patch: Partial<Task
     id: 'a',
     title: 'Read',
     unit: 'minutes',
+    labels: [],
     versions: [{ from: '2026-12-01', recurrence, target }],
     reminderTime: null,
     archivedOn: null,

@@ -18,6 +18,7 @@ import {
   type Task,
   type TaskDraft,
 } from '../../domain/tasks';
+import { addLabel, allLabels } from '../../domain/labels';
 import { pastPeriods } from '../../domain/progress';
 import { requestReminderPermission } from '../../reminders/notifications';
 import { createTask, deleteTask, editTask, setArchived, useAppState } from '../../state/store';
@@ -50,7 +51,7 @@ export default function TaskScreen() {
   const { tasks, today } = useAppState();
   const task = tasks.find((t) => t.id === id);
   if (!task && id !== 'new') return null;
-  return <TaskForm key={id} task={task} today={today} />;
+  return <TaskForm key={id} task={task} today={today} knownLabels={allLabels(tasks)} />;
 }
 
 function parseCount(text: string, max: number): number | null {
@@ -58,16 +59,19 @@ function parseCount(text: string, max: number): number | null {
   return n >= 1 && n <= max ? n : null;
 }
 
-function toggle(list: number[], value: number): number[] {
+function toggle<T>(list: T[], value: T): T[] {
   return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
 }
 
-function TaskForm({ task, today }: { task: Task | undefined; today: Day }) {
+function TaskForm(props: { task: Task | undefined; today: Day; knownLabels: string[] }) {
+  const { task, today, knownLabels } = props;
   const insets = useSafeAreaInsets();
   const version = task && currentVersion(task);
   const rule = version?.recurrence;
 
   const [title, setTitle] = useState(task?.title ?? '');
+  const [labels, setLabels] = useState(task?.labels ?? []);
+  const [newLabel, setNewLabel] = useState('');
   const [measured, setMeasured] = useState(version ? version.target !== null : false);
   const [target, setTarget] = useState(version?.target ? formatAmount(version.target) : '');
   const [unit, setUnit] = useState(task?.unit ?? '');
@@ -125,6 +129,8 @@ function TaskForm({ task, today }: { task: Task | undefined; today: Day }) {
     return {
       title: title.trim(),
       unit: isMeasured ? unit.trim() : '',
+      // Includes a label that was typed but not added yet.
+      labels: addLabel(labels, newLabel, knownLabels),
       recurrence,
       target: amount,
       reminderTime,
@@ -141,6 +147,11 @@ function TaskForm({ task, today }: { task: Task | undefined; today: Day }) {
     if (task) editTask(task, draft);
     else createTask(draft);
     router.back();
+  }
+
+  function saveLabel() {
+    setLabels(addLabel(labels, newLabel, knownLabels));
+    setNewLabel('');
   }
 
   function chooseReminder() {
@@ -189,6 +200,34 @@ function TaskForm({ task, today }: { task: Task | undefined; today: Day }) {
             value={title}
             onChangeText={setTitle}
           />
+        </Field>
+
+        <Field label="Labels">
+          {knownLabels.length + labels.length > 0 ? (
+            <Row>
+              {[...new Set([...knownLabels, ...labels])].map((label) => (
+                <Chip
+                  key={label}
+                  label={label}
+                  selected={labels.includes(label)}
+                  onPress={() => setLabels(toggle(labels, label))}
+                />
+              ))}
+            </Row>
+          ) : null}
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Input
+              accessibilityLabel="New label"
+              maxLength={30}
+              placeholder="New label, such as Health"
+              style={{ flex: 1 }}
+              submitBehavior="submit"
+              value={newLabel}
+              onChangeText={setNewLabel}
+              onSubmitEditing={saveLabel}
+            />
+            <Button label="Add" disabled={newLabel.trim() === ''} onPress={saveLabel} />
+          </View>
         </Field>
 
         <Field

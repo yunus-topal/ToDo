@@ -10,6 +10,7 @@ const task: Task = {
   id: 't1',
   title: 'Read',
   unit: 'minutes',
+  labels: ['Evening', 'Books'],
   versions: [{ from: '2026-01-01', recurrence: { type: 'weekly', days: [2, 5] }, target: 15 }],
   reminderTime: '20:00',
   archivedOn: null,
@@ -17,8 +18,7 @@ const task: Task = {
 
 let clock = 0;
 
-function device(): Repository {
-  const db = new DatabaseSync(':memory:');
+function device(db = new DatabaseSync(':memory:')): Repository {
   return new Repository(
     {
       exec: (sql) => db.exec(sql),
@@ -87,6 +87,32 @@ describe('sync', () => {
     expect(amounts(tablet)).toEqual(amounts(phone));
     expect(phone.dirtyTasks()).toEqual([]);
     expect(phone.dirtyLogs()).toEqual([]);
+  });
+
+  it('adds labels to a database from an older version and fetches missed ones', async () => {
+    phone.saveTask(task);
+    await sync(phone, server);
+    const old = new DatabaseSync(':memory:');
+    old.exec(`
+      CREATE TABLE tasks (
+        id TEXT PRIMARY KEY, title TEXT NOT NULL, unit TEXT NOT NULL, versions TEXT NOT NULL,
+        reminder_time TEXT, archived_on TEXT, deleted INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL, dirty INTEGER NOT NULL
+      );
+      CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      INSERT INTO meta VALUES ('tasksCursor', '1');
+      INSERT INTO tasks VALUES ('t1', 'Read', 'minutes', '[]', NULL, NULL, 0, 1000, 0);
+      INSERT INTO tasks VALUES ('t2', 'Mine', '', '[]', NULL, NULL, 0, 1000, 1);
+    `);
+    const upgraded = device(old);
+    expect(upgraded.tasks().map((t) => t.labels)).toEqual([[], []]);
+    await sync(upgraded, server);
+    expect(upgraded.tasks().map((t) => [t.title, t.labels])).toEqual([
+      ['Mine', []],
+      ['Read', ['Evening', 'Books']],
+    ]);
+    // Opening it again changes nothing.
+    expect(device(old).tasks()).toHaveLength(2);
   });
 
   it('keeps the newest edit whichever device syncs first', async () => {

@@ -22,6 +22,7 @@ type TaskRow = {
   id: string;
   title: string;
   unit: string;
+  labels: string[];
   versions: TaskRecord['versions'];
   reminder_time: string | null;
   archived_on: string | null;
@@ -64,6 +65,7 @@ export function supabaseBackend(client: NonNullable<typeof supabase>): SyncBacke
           id: r.id,
           title: r.title,
           unit: r.unit,
+          labels: r.labels,
           versions: r.versions,
           reminderTime: r.reminder_time,
           archivedOn: r.archived_on,
@@ -91,6 +93,7 @@ export function supabaseBackend(client: NonNullable<typeof supabase>): SyncBacke
           id: t.id,
           title: t.title,
           unit: t.unit,
+          labels: t.labels,
           versions: t.versions,
           reminder_time: t.reminderTime,
           archived_on: t.archivedOn,

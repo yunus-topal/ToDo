@@ -1,29 +1,45 @@
-import { router } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { describe } from '../domain/recurrence';
 import { currentVersion, type Task } from '../domain/tasks';
 import { useAppState } from '../state/store';
+import { LabelFilter, useLabelFilter } from '../ui/LabelFilter';
 import { useTheme } from '../ui/theme';
 
 export default function TasksScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { tasks } = useAppState();
-  const active = tasks.filter((t) => t.archivedOn === null);
+  const { matching, choice } = useLabelFilter(tasks);
+  const active = matching.filter((t) => t.archivedOn === null);
   const isPeriod = (t: Task) => currentVersion(t).recurrence.type === 'period';
   const groups = [
     { title: 'On certain days', tasks: active.filter((t) => !isPeriod(t)) },
     { title: 'Over a period', tasks: active.filter(isPeriod) },
-    { title: 'Archived', tasks: tasks.filter((t) => t.archivedOn !== null) },
+    { title: 'Archived', tasks: matching.filter((t) => t.archivedOn !== null) },
   ].filter((g) => g.tasks.length > 0);
 
   return (
     <ScrollView contentContainerStyle={{ padding: 20, gap: 12, paddingBottom: 20 + insets.bottom }}>
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <Pressable
+              accessibilityRole="button"
+              hitSlop={12}
+              onPress={() => router.push('/account')}
+            >
+              <Text style={{ color: theme.accent, fontSize: 16, fontWeight: '600' }}>Account</Text>
+            </Pressable>
+          ),
+        }}
+      />
       {tasks.length === 0 ? (
         <Text style={{ color: theme.muted, fontSize: 16 }}>You have no tasks yet.</Text>
       ) : null}
+      <LabelFilter {...choice} />
       {groups.map((group) => (
         <View key={group.title} style={{ gap: 12, marginBottom: 12 }}>
           <Text style={{ color: theme.text, fontSize: 17, fontWeight: '700' }}>{group.title}</Text>
@@ -60,6 +76,9 @@ function TaskRow({ task }: { task: Task }) {
     >
       <Text style={{ color: theme.text, fontSize: 17, fontWeight: '600' }}>{task.title}</Text>
       <Text style={{ color: theme.muted, fontSize: 14 }}>{details.join(' · ')}</Text>
+      {task.labels.length > 0 ? (
+        <Text style={{ color: theme.muted, fontSize: 14 }}>{task.labels.join(', ')}</Text>
+      ) : null}
     </Pressable>
   );
 }

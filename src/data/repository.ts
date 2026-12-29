@@ -18,6 +18,7 @@ type TaskRow = {
   id: string;
   title: string;
   unit: string;
+  labels: string;
   versions: string;
   reminder_time: string | null;
   archived_on: string | null;
@@ -36,7 +37,8 @@ const SCHEMA = `
     archived_on TEXT,
     deleted INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
-    dirty INTEGER NOT NULL
+    dirty INTEGER NOT NULL,
+    labels TEXT NOT NULL DEFAULT '[]'
   );
   CREATE TABLE IF NOT EXISTS logs (
     task_id TEXT NOT NULL,
@@ -53,6 +55,7 @@ const toTask = (r: TaskRow): TaskRecord => ({
   id: r.id,
   title: r.title,
   unit: r.unit,
+  labels: JSON.parse(r.labels),
   versions: JSON.parse(r.versions),
   reminderTime: r.reminder_time,
   archivedOn: r.archived_on,
@@ -73,6 +76,18 @@ export class Repository {
     private now: () => number = Date.now,
   ) {
     db.exec(SCHEMA);
+    this.addMissingLabels();
+  }
+
+  /** Databases made before version 1.3 have no labels. */
+  private addMissingLabels(): void {
+    const columns = this.db.all<{ name: string }>('PRAGMA table_info(tasks)', []);
+    if (columns.some((c) => c.name === 'labels')) return;
+    this.transaction(() => {
+      this.db.exec("ALTER TABLE tasks ADD COLUMN labels TEXT NOT NULL DEFAULT '[]'");
+      // Fetch every task again, in case another device already added labels.
+      this.db.run("DELETE FROM meta WHERE key = 'tasksCursor'", []);
+    });
   }
 
   tasks(): Task[] {
@@ -172,7 +187,11 @@ export class Repository {
   }
 
   private writeTask(t: TaskRecord, dirty: boolean): void {
-    this.db.run('INSERT OR REPLACE INTO tasks VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [
+    const sql = `
+      INSERT OR REPLACE INTO tasks
+        (id, title, unit, versions, reminder_time, archived_on, deleted, updated_at, dirty, labels)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+    this.db.run(sql, [
       t.id,
       t.title,
       t.unit,
@@ -182,6 +201,7 @@ export class Repository {
       t.deleted ? 1 : 0,
       t.updatedAt,
       dirty ? 1 : 0,
+      JSON.stringify(t.labels),
     ]);
   }
 

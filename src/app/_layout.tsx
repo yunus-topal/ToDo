@@ -21,6 +21,7 @@ export default function Layout() {
       >
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="tasks" options={{ title: 'All tasks' }} />
+        <Stack.Screen name="progress" options={{ title: 'Progress' }} />
         <Stack.Screen name="task/[id]" options={{ title: 'Task' }} />
         <Stack.Screen name="account" options={{ title: 'Account' }} />
       </Stack>

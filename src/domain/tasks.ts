@@ -17,6 +17,7 @@ export type Task = {
   id: string;
   title: string;
   unit: string;
+  labels: string[];
   /** Oldest first, never empty. */
   versions: TaskVersion[];
   /** HH:MM, or null for no reminder. */
@@ -28,6 +29,7 @@ export type Task = {
 export type TaskDraft = {
   title: string;
   unit: string;
+  labels: string[];
   recurrence: Recurrence;
   target: number | null;
   reminderTime: string | null;

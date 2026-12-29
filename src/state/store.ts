@@ -95,6 +95,7 @@ export function createTask(draft: TaskDraft) {
     id: randomUUID(),
     title: draft.title,
     unit: draft.unit,
+    labels: draft.labels,
     versions: newVersions(draft),
     reminderTime: draft.reminderTime,
     archivedOn: null,
@@ -107,6 +108,7 @@ export function editTask(task: Task, draft: TaskDraft) {
     ...task,
     title: draft.title,
     unit: draft.unit,
+    labels: draft.labels,
     versions: editVersions(task, draft, state.today),
     reminderTime: draft.reminderTime,
   });
