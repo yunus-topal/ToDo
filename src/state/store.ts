@@ -94,8 +94,20 @@ function changed() {
 }
 
 export function createTask(draft: TaskDraft) {
+  createTasks([draft]);
+}
+
+/** Returns the ids of the new tasks. */
+export function createTasks(drafts: TaskDraft[]): string[] {
+  const ids = drafts.map(addTask);
+  changed();
+  return ids;
+}
+
+function addTask(draft: TaskDraft): string {
+  const id = randomUUID();
   repository.saveTask({
-    id: randomUUID(),
+    id,
     title: draft.title,
     unit: draft.unit,
     labels: draft.labels,
@@ -103,7 +115,7 @@ export function createTask(draft: TaskDraft) {
     reminderTime: draft.reminderTime,
     archivedOn: null,
   });
-  changed();
+  return id;
 }
 
 export function editTask(task: Task, draft: TaskDraft) {
@@ -147,6 +159,15 @@ export function setAmount(task: Task, day: Day, amount: number) {
 export function tapTask(item: DueTask) {
   const { task, day } = item;
   setAmount(task, day, tappedAmount(item, state.amountOf(task.id, day)));
+}
+
+/** The name other people see when sharing. Empty until the user has entered one. */
+export function getDisplayName(): string {
+  return repository.getMeta('displayName') ?? '';
+}
+
+export function saveDisplayName(name: string) {
+  repository.setMeta('displayName', name);
 }
 
 // ---- Account and sync ----

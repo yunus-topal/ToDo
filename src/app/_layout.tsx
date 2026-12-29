@@ -23,6 +23,10 @@ export default function Layout() {
         <Stack.Screen name="tasks" options={{ title: 'All tasks' }} />
         <Stack.Screen name="progress" options={{ title: 'Progress' }} />
         <Stack.Screen name="task/[id]" options={{ title: 'Task' }} />
+        <Stack.Screen name="share/index" options={{ title: 'Sharing' }} />
+        <Stack.Screen name="share/new" options={{ title: 'Share tasks' }} />
+        <Stack.Screen name="share/import" options={{ title: 'Enter a code' }} />
+        <Stack.Screen name="share/[id]" options={{ title: 'Compare' }} />
         <Stack.Screen name="account" options={{ title: 'Account' }} />
       </Stack>
     </>

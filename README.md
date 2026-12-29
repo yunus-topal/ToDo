@@ -63,6 +63,14 @@ A label has one color everywhere. Until you pick one in the task editor, the col
 
 Each task is one line. The ring shows how much is done, with a letter on the right for how often the task repeats: D, W or M, or for example 2W for every two weeks. Tapping the ring of a period task adds 1. Tapping anywhere else ticks a yes or no task, or opens the sheet to log an amount.
 
+## Sharing
+
+Under Tasks, Sharing, a signed-in user can share tasks with a code. Whoever enters it gets their own copy, also without an account. The share holds a copy of each task's name, unit, target and rule, but no labels, reminders or results.
+
+If the owner allows it, people with the code can also choose to compare. Everyone who does sees the others' rules and logged amounts for the shared tasks, and nothing else. The owner can stop the share for everyone, and anyone else can leave it.
+
+The share tables are in the `private` schema, which the API can't reach. The functions in the sharing migration are the only way in, and each checks what the caller may see. The app works out everyone's percentages itself, with the same rules as the progress screen. It checks everything other people send before using it, because a broken rule could otherwise stop the app from opening.
+
 ## Reminders
 
 Reminders are scheduled for the next 60 days (200 at most) and topped up whenever the app opens. A period task reminds you daily until its target is reached, except on days that already have something logged. The app asks Android for exact alarms, because without them a reminder can arrive up to an hour late. Google Play only allows that permission for some kinds of app, so check its rules before publishing there.
