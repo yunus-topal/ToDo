@@ -7,6 +7,7 @@ import { atTime, toDay, type Day } from '../domain/dates';
 import {
   editVersions,
   newVersions,
+  restoredVersions,
   tappedAmount,
   upcomingReminders,
   type AmountLookup,
@@ -113,7 +114,11 @@ export function editTask(task: Task, draft: TaskDraft) {
 }
 
 export function setArchived(task: Task, archived: boolean) {
-  repository.saveTask({ ...task, archivedOn: archived ? state.today : null });
+  repository.saveTask(
+    archived
+      ? { ...task, archivedOn: state.today }
+      : { ...task, versions: restoredVersions(task, state.today), archivedOn: null },
+  );
   changed();
 }
 

@@ -9,13 +9,13 @@ import {
   type PeriodRule,
   type Recurrence,
 } from '../src/domain/recurrence';
+import { pastPeriods } from '../src/domain/progress';
 import {
   averageCompletion,
   completion,
   editVersions,
   isDue,
   newVersions,
-  pastPeriods,
   percent,
   tasksFor,
   upcomingReminders,

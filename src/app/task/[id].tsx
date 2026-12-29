@@ -13,12 +13,12 @@ import {
 } from '../../domain/recurrence';
 import {
   currentVersion,
-  pastPeriods,
   percent,
   progressText,
   type Task,
   type TaskDraft,
 } from '../../domain/tasks';
+import { pastPeriods } from '../../domain/progress';
 import { requestReminderPermission } from '../../reminders/notifications';
 import { createTask, deleteTask, editTask, setArchived, useAppState } from '../../state/store';
 import { Button, Chip, Field, Input, Row } from '../../ui/controls';
@@ -77,7 +77,7 @@ function TaskForm({ task, today }: { task: Task | undefined; today: Day }) {
     rule?.type === 'period' ? String(rule.every) : '1',
   );
   const [type, setType] = useState<DayRule['type']>(
-    rule && rule.type !== 'period' ? rule.type : 'interval',
+    rule && rule.type !== 'period' && rule.type !== 'never' ? rule.type : 'interval',
   );
   const [every, setEvery] = useState(rule?.type === 'interval' ? String(rule.every) : '1');
   const [weekdays, setWeekdays] = useState(rule?.type === 'weekly' ? rule.days : [weekday(today)]);
