@@ -7,14 +7,17 @@ import { atTime, toDay, type Day } from '../domain/dates';
 import {
   editVersions,
   newVersions,
+  tappedAmount,
   upcomingReminders,
   type AmountLookup,
+  type DueTask,
   type Task,
   type TaskDraft,
 } from '../domain/tasks';
 import { syncReminders } from '../reminders/notifications';
 import { supabase, supabaseBackend } from '../sync/supabase';
 import { sync } from '../sync/sync';
+import { updateWidget } from '../widget/update';
 
 export type SyncStatus = 'idle' | 'syncing' | 'failed';
 
@@ -55,7 +58,10 @@ export function useAppState(): State {
   );
 }
 
-function refresh() {
+/** Resolves once the reminders and the widget match the new state. */
+let outsideUpdates: Promise<unknown> = Promise.resolve();
+
+export function refresh() {
   update(readData());
   const now = Date.now();
   const reminders = upcomingReminders(
@@ -64,7 +70,16 @@ function refresh() {
     (day, time) => atTime(day, time).getTime() > now,
     state.today,
   );
-  void syncReminders(reminders);
+  outsideUpdates = Promise.all([syncReminders(reminders), updateWidget(state)]);
+}
+
+/** Android may stop the app right after a widget tap is handled, so that code waits for this. */
+export function outsideUpdatesDone(): Promise<unknown> {
+  return outsideUpdates;
+}
+
+export function getAppState(): State {
+  return state;
 }
 
 // ---- Editing ----
@@ -110,6 +125,12 @@ export function deleteTask(task: Task) {
 export function setAmount(task: Task, day: Day, amount: number) {
   repository.setAmount(task.id, day, amount);
   changed();
+}
+
+/** Ticks or unticks a task, or adds 1 to it. */
+export function tapTask(item: DueTask) {
+  const { task, day } = item;
+  setAmount(task, day, tappedAmount(item, state.amountOf(task.id, day)));
 }
 
 // ---- Account and sync ----

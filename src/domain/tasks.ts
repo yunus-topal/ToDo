@@ -210,12 +210,31 @@ export function upcomingReminders(
 function reminderText({ task, day, period, target, amount }: DueTask): string {
   if (target === null) return 'Due today';
   if (!period) return `Today's target: ${formatAmount(target)} ${task.unit}`.trim();
-  const left = daysBetween(day, period.end);
-  const time = left === 0 ? 'last day' : left === 1 ? '1 day left' : `${left} days left`;
-  return `${progressText(task, amount, target)}, ${time}`;
+  return `${progressText(task, amount, target)}, ${timeLeft(period, day)}`;
 }
 
 /** Such as "2 of 5 visits". */
 export function progressText(task: Task, amount: number, target: number): string {
   return `${formatAmount(amount)} of ${formatAmount(target)} ${task.unit}`.trim();
+}
+
+export function timeLeft(period: Period, day: Day): string {
+  const left = daysBetween(day, period.end);
+  return left === 0 ? 'last day' : left === 1 ? '1 day left' : `${left} days left`;
+}
+
+/** Such as "3 of 5 done". */
+export function reachedText(items: DueTask[]): string {
+  return `${items.filter((i) => i.ratio >= 1).length} of ${items.length} done`;
+}
+
+/** Unfinished tasks first, otherwise in the same order. */
+export function unfinishedFirst(items: DueTask[]): DueTask[] {
+  return [...items.filter((i) => i.ratio < 1), ...items.filter((i) => i.ratio >= 1)];
+}
+
+/** What tapping "done" or "+1" does: the amount to store on the item's day. */
+export function tappedAmount(item: DueTask, loggedThatDay: number): number {
+  if (item.target === null) return item.amount > 0 ? 0 : 1;
+  return loggedThatDay + 1;
 }

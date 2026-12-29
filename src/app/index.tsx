@@ -1,11 +1,12 @@
-import { router } from 'expo-router';
+import { clearInitialURL, getLinkingURL, parse } from 'expo-linking';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { addDays, formatDay, type Day } from '../domain/dates';
 import { averageCompletion, percent, tasksFor, type DueTask } from '../domain/tasks';
-import { setAmount, useAppState } from '../state/store';
+import { tapTask, useAppState } from '../state/store';
 import { Button, Chip, Row } from '../ui/controls';
 import { DueTaskRow } from '../ui/DueTaskRow';
 import { LogSheet } from '../ui/LogSheet';
@@ -17,6 +18,17 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: 'open', label: 'To do' },
   { value: 'reached', label: 'Reached' },
 ];
+
+/**
+ * The task in the link that started the app. The router waits only 150 ms for that link, so a slow
+ * start would lose it.
+ */
+function takeLaunchLog(): string | null {
+  const url = getLinkingURL();
+  clearInitialURL();
+  const id = url ? parse(url).queryParams?.log : null;
+  return typeof id === 'string' ? id : null;
+}
 
 export default function TodayScreen() {
   const theme = useTheme();
@@ -40,8 +52,24 @@ export default function TodayScreen() {
   ].filter((part) => part !== null);
   const go = (next: Day) => setChosenDay(next === today ? null : next);
 
+  // The widget opens the app with the task to log.
+  const { log } = useLocalSearchParams<{ log?: string }>();
+  const [launchLog, setLaunchLog] = useState(takeLaunchLog);
+  const linkedId = log ?? launchLog;
+  const linked = linkedId
+    ? tasksFor(tasks, today, today, amountOf).find((i) => i.task.id === linkedId)
+    : undefined;
+  const sheetItem = linked ?? logging;
+
+  function closeSheet() {
+    setLogging(null);
+    setLaunchLog(null);
+    clearInitialURL();
+    if (log) router.setParams({ log: undefined });
+  }
+
   function press(item: DueTask) {
-    if (item.target === null) setAmount(item.task, item.day, item.amount > 0 ? 0 : 1);
+    if (item.target === null) tapTask(item);
     else setLogging(item);
   }
 
@@ -51,7 +79,7 @@ export default function TodayScreen() {
       item={item}
       today={today}
       onPress={() => press(item)}
-      onAddOne={() => setAmount(item.task, item.day, amountOf(item.task.id, item.day) + 1)}
+      onAddOne={() => tapTask(item)}
     />
   );
 
@@ -120,7 +148,9 @@ export default function TodayScreen() {
           <Button kind="primary" label="Add task" onPress={() => router.push('/task/new')} />
         </View>
       </View>
-      {logging ? <LogSheet item={logging} onClose={() => setLogging(null)} /> : null}
+      {sheetItem ? (
+        <LogSheet key={sheetItem.task.id} item={sheetItem} onClose={closeSheet} />
+      ) : null}
     </View>
   );
 }
