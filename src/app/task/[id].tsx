@@ -425,6 +425,10 @@ function TaskForm(props: { task: Task | undefined; today: Day; knownLabels: stri
         {task ? (
           <View style={{ gap: 8 }}>
             <Button
+              label="Share"
+              onPress={() => router.push({ pathname: '/share/new', params: { task: task.id } })}
+            />
+            <Button
               label={task.archivedOn === null ? 'Archive' : 'Restore'}
               onPress={() => {
                 router.back();

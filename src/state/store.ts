@@ -1,8 +1,10 @@
 import { randomUUID } from 'expo-crypto';
+import { addEventListener, clearInitialURL, getLinkingURL } from 'expo-linking';
 import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import { repository } from '../data/database';
+import { readAuthLink } from '../domain/authLink';
 import { atTime, toDay, type Day } from '../domain/dates';
 import type { LabelColor, LabelColors } from '../domain/labels';
 import {
@@ -31,6 +33,8 @@ type State = {
   /** Email of the signed-in account, or null. */
   account: string | null;
   syncStatus: SyncStatus;
+  /** What came of opening a confirmation link, when that needs explaining. */
+  linkMessage: string | null;
 };
 
 function readData(): Pick<State, 'today' | 'tasks' | 'amountOf' | 'labelColors'> {
@@ -43,7 +47,7 @@ function readData(): Pick<State, 'today' | 'tasks' | 'amountOf' | 'labelColors'>
   };
 }
 
-let state: State = { ...readData(), account: null, syncStatus: 'idle' };
+let state: State = { ...readData(), account: null, syncStatus: 'idle', linkMessage: null };
 const listeners = new Set<() => void>();
 
 function update(patch: Partial<State>) {
@@ -94,8 +98,20 @@ function changed() {
 }
 
 export function createTask(draft: TaskDraft) {
+  createTasks([draft]);
+}
+
+/** Returns the ids of the new tasks. */
+export function createTasks(drafts: TaskDraft[]): string[] {
+  const ids = drafts.map(addTask);
+  changed();
+  return ids;
+}
+
+function addTask(draft: TaskDraft): string {
+  const id = randomUUID();
   repository.saveTask({
-    id: randomUUID(),
+    id,
     title: draft.title,
     unit: draft.unit,
     labels: draft.labels,
@@ -103,7 +119,7 @@ export function createTask(draft: TaskDraft) {
     reminderTime: draft.reminderTime,
     archivedOn: null,
   });
-  changed();
+  return id;
 }
 
 export function editTask(task: Task, draft: TaskDraft) {
@@ -147,6 +163,15 @@ export function setAmount(task: Task, day: Day, amount: number) {
 export function tapTask(item: DueTask) {
   const { task, day } = item;
   setAmount(task, day, tappedAmount(item, state.amountOf(task.id, day)));
+}
+
+/** The name other people see when sharing. Empty until the user has entered one. */
+export function getDisplayName(): string {
+  return repository.getMeta('displayName') ?? '';
+}
+
+export function saveDisplayName(name: string) {
+  repository.setMeta('displayName', name);
 }
 
 // ---- Account and sync ----
@@ -196,9 +221,15 @@ export async function signIn(email: string, password: string): Promise<string | 
 
 export async function signUp(email: string, password: string): Promise<string | null> {
   if (!supabase) return 'This build has no sync settings.';
-  const { data, error } = await supabase.auth.signUp({ email, password });
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: { emailRedirectTo: 'todo://account' },
+  });
   if (error) return error.message;
-  return data.session ? null : 'Check your email to confirm the account, then sign in.';
+  return data.session
+    ? null
+    : 'Almost done. Open the link in the email we sent you, on this phone.';
 }
 
 /**
@@ -214,6 +245,23 @@ export async function signOut(): Promise<boolean> {
   return true;
 }
 
+/** Signs in with the link from a confirmation email. Other links are ignored. */
+async function openAuthLink(url: string | null) {
+  const link = url ? readAuthLink(url) : null;
+  if (!link || !supabase) return;
+  // The link works once. Without this it would be used again the next time the app starts.
+  clearInitialURL();
+  if ('error' in link) {
+    update({
+      linkMessage: 'This link has expired or was used before. Try signing in with your password.',
+    });
+    return;
+  }
+  const { error } = await supabase.auth.exchangeCodeForSession(link.code);
+  // Fails when the account was made on another phone. The address is confirmed by then.
+  if (error) update({ linkMessage: 'Your email is confirmed. Sign in with your password.' });
+}
+
 let started = false;
 
 /** Call once, when the app opens. */
@@ -221,6 +269,8 @@ export function start() {
   if (started) return;
   started = true;
   refresh();
+  void openAuthLink(getLinkingURL());
+  addEventListener('url', ({ url }) => void openAuthLink(url));
   AppState.addEventListener('change', (next) => {
     if (next === 'active') {
       supabase?.auth.startAutoRefresh();
@@ -232,7 +282,7 @@ export function start() {
   supabase?.auth.onAuthStateChange((_event, session) => {
     const account = session?.user.email ?? null;
     if (account === state.account) return;
-    update({ account, syncStatus: 'idle' });
+    update({ account, syncStatus: 'idle', linkMessage: null });
     scheduleSync();
   });
 }

@@ -62,9 +62,11 @@ function confirmSignOut() {
 
 function SignInForm() {
   const theme = useTheme();
+  const { linkMessage } = useAppState();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState<string | null>(null);
+  const shown = message ?? linkMessage;
   const [busy, setBusy] = useState(false);
   const ready = email.includes('@') && password.length >= 6 && !busy;
 
@@ -101,7 +103,7 @@ function SignInForm() {
           onChangeText={setPassword}
         />
       </Field>
-      {message ? <Text style={{ color: theme.danger, fontSize: 15 }}>{message}</Text> : null}
+      {shown ? <Text style={{ color: theme.text, fontSize: 16 }}>{shown}</Text> : null}
       <Button kind="primary" label="Sign in" disabled={!ready} onPress={() => submit(signIn)} />
       <Button label="Create account" disabled={!ready} onPress={() => submit(signUp)} />
     </>

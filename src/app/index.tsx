@@ -26,9 +26,10 @@ const FILTERS: { value: Filter; label: string }[] = [
  */
 function takeLaunchLog(): string | null {
   const url = getLinkingURL();
-  clearInitialURL();
   const id = url ? parse(url).queryParams?.log : null;
-  return typeof id === 'string' ? id : null;
+  if (typeof id !== 'string') return null;
+  clearInitialURL();
+  return id;
 }
 
 export default function TodayScreen() {

@@ -27,13 +27,10 @@ export default function TasksScreen() {
       <Stack.Screen
         options={{
           headerRight: () => (
-            <Pressable
-              accessibilityRole="button"
-              hitSlop={12}
-              onPress={() => router.push('/account')}
-            >
-              <Text style={{ color: theme.accent, fontSize: 16, fontWeight: '600' }}>Account</Text>
-            </Pressable>
+            <View style={{ flexDirection: 'row', gap: 20 }}>
+              <HeaderLink label="Sharing" onPress={() => router.push('/share')} />
+              <HeaderLink label="Account" onPress={() => router.push('/account')} />
+            </View>
           ),
         }}
       />
@@ -50,6 +47,19 @@ export default function TasksScreen() {
         </View>
       ))}
     </ScrollView>
+  );
+}
+
+function HeaderLink({ label, onPress }: { label: string; onPress: () => void }) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
+      onPress={onPress}
+    >
+      <Text style={{ color: theme.accent, fontSize: 16, fontWeight: '600' }}>{label}</Text>
+    </Pressable>
   );
 }
 

@@ -26,6 +26,7 @@ vi.mock('expo-sqlite', async () => {
     },
   };
 });
+vi.mock('expo-linking', () => ({}));
 vi.mock('../src/sync/supabase', () => ({ supabase: null }));
 vi.mock('../src/reminders/notifications', () => ({
   syncReminders: async (reminders: unknown[]) => {
