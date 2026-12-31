@@ -80,6 +80,10 @@ If the owner allows it, people with the code can also choose to compare. Everyon
 
 The share tables are in the `private` schema, which the API can't reach. The functions in the sharing migration are the only way in, and each checks what the caller may see. The app works out everyone's percentages itself, with the same rules as the progress screen. It checks everything other people send before using it, because a broken rule could otherwise stop the app from opening.
 
+## Accounts
+
+New accounts have to confirm their email address. The link in the email opens `todo://account`, which signs the user in. For this, the Supabase project needs `todo://account` as its **Site URL** and in its **Redirect URLs**, both under Authentication, URL Configuration. Otherwise the link confirms the address but then opens `http://localhost:3000`, Supabase's default.
+
 ## Reminders
 
 Reminders are scheduled for the next 60 days (200 at most) and topped up whenever the app opens. A period task reminds you daily until its target is reached, except on days that already have something logged. The app asks Android for exact alarms, because without them a reminder can arrive up to an hour late. Google Play only allows that permission for some kinds of app, so check its rules before publishing there.

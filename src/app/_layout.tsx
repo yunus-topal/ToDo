@@ -5,6 +5,9 @@ import { useEffect } from 'react';
 import { start } from '../state/store';
 import { useTheme } from '../ui/theme';
 
+/** Puts Today below a screen that was opened with a link, so there is a way back to it. */
+export const unstable_settings = { initialRouteName: 'index' };
+
 export default function Layout() {
   const theme = useTheme();
   useEffect(start, []);
