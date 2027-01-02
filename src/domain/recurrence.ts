@@ -98,6 +98,27 @@ export function ruleLetter(rule: Recurrence): string {
   }
 }
 
+export const REPEAT_KINDS = ['daily', 'weekly', 'monthly', 'once'] as const;
+export type RepeatKind = (typeof REPEAT_KINDS)[number];
+
+/** Groups rules by the unit in `ruleLetter`, so "3D" is daily and "2W" is weekly. */
+export function repeatKind(rule: Recurrence): RepeatKind | null {
+  switch (rule.type) {
+    case 'never':
+      return null;
+    case 'once':
+      return 'once';
+    case 'period':
+      return ({ day: 'daily', week: 'weekly', month: 'monthly' } as const)[rule.unit];
+    case 'interval':
+      return 'daily';
+    case 'weekly':
+      return rule.days.length === 7 ? 'daily' : 'weekly';
+    case 'monthly':
+      return 'monthly';
+  }
+}
+
 export function describe(rule: Recurrence): string {
   switch (rule.type) {
     case 'never':

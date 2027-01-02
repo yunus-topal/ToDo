@@ -5,12 +5,13 @@ import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { addDays, formatDay, type Day } from '../domain/dates';
-import { averageCompletion, percent, tasksFor, type DueTask } from '../domain/tasks';
+import { averageCompletion, percent, tasksFor, versionOn, type DueTask } from '../domain/tasks';
 import { tapTask, useAppState } from '../state/store';
 import { Button, Chip, Row } from '../ui/controls';
 import { DueTaskRow } from '../ui/DueTaskRow';
 import { FilterBar, LabelChips, useLabelFilter } from '../ui/LabelFilter';
 import { LogSheet } from '../ui/LogSheet';
+import { RepeatChips, useRepeatFilter } from '../ui/RepeatFilter';
 import { useTheme } from '../ui/theme';
 
 type Filter = 'all' | 'open' | 'reached';
@@ -42,7 +43,11 @@ export default function TodayScreen() {
 
   const day = chosenDay ?? today;
   const { matching, choice } = useLabelFilter(tasks);
-  const items = tasksFor(matching, day, today, amountOf);
+  // Every version, because an earlier day can show a task with the rule it had then.
+  const repeat = useRepeatFilter(tasks.flatMap((t) => t.versions.map((v) => v.recurrence)));
+  const items = tasksFor(matching, day, today, amountOf).filter((i) =>
+    repeat.matches(versionOn(i.task, i.day)!.recurrence),
+  );
   const shown = items.filter((i) => filter === 'all' || i.ratio >= 1 === (filter === 'reached'));
   const daily = shown.filter((i) => i.period === null);
   const ongoing = shown.filter((i) => i.period !== null);
@@ -113,6 +118,7 @@ export default function TodayScreen() {
                 onPress={() => setFilter(value)}
               />
             ))}
+            <RepeatChips {...repeat.choice} />
             <LabelChips {...choice} />
           </FilterBar>
         ) : null}
@@ -127,8 +133,8 @@ export default function TodayScreen() {
             {tasks.length === 0
               ? 'Add your first task to get started.'
               : items.length === 0
-                ? choice.chosen.length > 0
-                  ? 'No tasks with this label are due on this day.'
+                ? choice.chosen.length > 0 || repeat.choice.chosen.length > 0
+                  ? 'No tasks that match these filters are due on this day.'
                   : 'No tasks are due on this day.'
                 : filter === 'open'
                   ? 'Everything here has reached its target.'

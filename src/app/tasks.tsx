@@ -5,8 +5,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { describe } from '../domain/recurrence';
 import { currentVersion, type Task } from '../domain/tasks';
 import { useAppState } from '../state/store';
-import { LabelFilter, useLabelFilter } from '../ui/LabelFilter';
+import { FilterBar, LabelChips, useLabelFilter } from '../ui/LabelFilter';
 import { LabelPills } from '../ui/labels';
+import { RepeatChips, useRepeatFilter } from '../ui/RepeatFilter';
 import { useTheme } from '../ui/theme';
 
 export default function TasksScreen() {
@@ -14,12 +15,14 @@ export default function TasksScreen() {
   const insets = useSafeAreaInsets();
   const { tasks } = useAppState();
   const { matching, choice } = useLabelFilter(tasks);
-  const active = matching.filter((t) => t.archivedOn === null);
+  const repeat = useRepeatFilter(tasks.map((t) => currentVersion(t).recurrence));
+  const shown = matching.filter((t) => repeat.matches(currentVersion(t).recurrence));
+  const active = shown.filter((t) => t.archivedOn === null);
   const isPeriod = (t: Task) => currentVersion(t).recurrence.type === 'period';
   const groups = [
     { title: 'On certain days', tasks: active.filter((t) => !isPeriod(t)) },
     { title: 'Over a period', tasks: active.filter(isPeriod) },
-    { title: 'Archived', tasks: matching.filter((t) => t.archivedOn !== null) },
+    { title: 'Archived', tasks: shown.filter((t) => t.archivedOn !== null) },
   ].filter((g) => g.tasks.length > 0);
 
   return (
@@ -40,7 +43,15 @@ export default function TasksScreen() {
       {tasks.length === 0 ? (
         <Text style={{ color: theme.muted, fontSize: 16 }}>You have no tasks yet.</Text>
       ) : null}
-      <LabelFilter {...choice} />
+      {repeat.choice.kinds.length > 0 || choice.labels.length > 0 ? (
+        <FilterBar>
+          <RepeatChips {...repeat.choice} />
+          <LabelChips {...choice} />
+        </FilterBar>
+      ) : null}
+      {tasks.length > 0 && shown.length === 0 ? (
+        <Text style={{ color: theme.muted, fontSize: 16 }}>No tasks match these filters.</Text>
+      ) : null}
       {groups.map((group) => (
         <View key={group.title} style={{ gap: 12, marginBottom: 12 }}>
           <Text style={{ color: theme.text, fontSize: 17, fontWeight: '700' }}>{group.title}</Text>
