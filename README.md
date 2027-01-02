@@ -68,6 +68,10 @@ A task can have any number of labels, chosen in the task editor. A label exists 
 
 A label has one color everywhere. Until you pick one in the task editor, the color follows from the label's name.
 
+## Repeat filter
+
+Today and All tasks can also be filtered by how often a task repeats: daily, weekly, monthly or one-time. It follows the letter on the Today screen, so a task for every 3 days counts as daily and one for every 2 weeks as weekly. Choosing several shows tasks that match any of them, and a label narrows that down further. The choices appear once your tasks differ in how often they repeat.
+
 ## Today screen
 
 Each task is one line. The ring shows how much is done, with a letter on the right for how often the task repeats: D, W or M, or for example 2W for every two weeks. Tapping the ring of a period task adds 1. Tapping anywhere else ticks a yes or no task, or opens the sheet to log an amount.

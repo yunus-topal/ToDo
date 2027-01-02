@@ -4,6 +4,7 @@ import { addDays, daysInMonth, type Day } from '../src/domain/dates';
 import {
   describe as describeRule,
   matches,
+  repeatKind,
   ruleLetter,
   periodAt,
   type DayRule,
@@ -107,6 +108,21 @@ describe('rule letters', () => {
     ['M', { type: 'period', unit: 'month', every: 1, anchor: '2026-01-01' }],
     ['', { type: 'once', date: '2026-01-01' }],
   ])('shows %s', (letter, rule) => expect(ruleLetter(rule)).toBe(letter));
+});
+
+describe('repeat kinds', () => {
+  it.each<[string | null, Recurrence]>([
+    ['daily', daily('2026-01-01')],
+    ['daily', { type: 'interval', every: 3, anchor: '2026-01-01' }],
+    ['daily', { type: 'weekly', days: [0, 1, 2, 3, 4, 5, 6] }],
+    ['daily', { type: 'period', unit: 'day', every: 10, anchor: '2026-01-01' }],
+    ['weekly', { type: 'weekly', days: [2, 5] }],
+    ['weekly', { type: 'period', unit: 'week', every: 2, anchor: '2026-01-01' }],
+    ['monthly', { type: 'monthly', days: [3] }],
+    ['monthly', { type: 'period', unit: 'month', every: 1, anchor: '2026-01-01' }],
+    ['once', { type: 'once', date: '2026-01-01' }],
+    [null, { type: 'never' }],
+  ])('puts a rule under %s', (kind, rule) => expect(repeatKind(rule)).toBe(kind));
 });
 
 describe('completion', () => {
