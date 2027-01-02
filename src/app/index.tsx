@@ -118,6 +118,10 @@ export default function TodayScreen() {
                 onPress={() => setFilter(value)}
               />
             ))}
+            {repeat.choice.kinds.length > 0 || choice.labels.length > 0 ? (
+              // One of the chips above is always on, so this shows that the next ones are separate.
+              <View style={{ width: 1, marginVertical: 8, backgroundColor: theme.border }} />
+            ) : null}
             <RepeatChips {...repeat.choice} />
             <LabelChips {...choice} />
           </FilterBar>
